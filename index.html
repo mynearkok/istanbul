@@ -159,17 +159,28 @@
   #pinsLayer { position: absolute; inset: 0; z-index: 3; }
 
   .pin {
-    position: absolute; transform: translate(-50%, -50%);
-    width: 34px; height: 34px; padding: 0; border: none; background: transparent;
+    position: absolute; transform: translate(-50%, -62%);
+    width: 44px; height: 44px; padding: 0; border: none; background: transparent;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     transition: transform 0.14s ease;
-    filter: drop-shadow(0 2px 5px rgba(45, 34, 24, 0.30));
+    filter: drop-shadow(0 3px 6px rgba(45, 34, 24, 0.34));
   }
-  .pin.in-route { width: 40px; height: 40px; z-index: 20; }
+  .pin img, .kok-pin img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+  .pin-badge {
+    position: absolute; right: -2px; bottom: -2px;
+    min-width: 19px; height: 19px; padding: 0 4px;
+    border-radius: 999px; border: 2px solid #fffdf9;
+    color: #fffdf9; font-family: "Pretendard", sans-serif;
+    font-size: 10px; font-weight: 900; line-height: 15px;
+    text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.28);
+  }
+  .pin.in-route { width: 52px; height: 52px; z-index: 20; }
+  .pin.in-route .pin-badge { border-color: #ffd166; min-width: 21px; height: 21px; font-size: 11px; line-height: 17px; }
   .pin.selected {
-    transform: translate(-50%, -50%) scale(1.22); z-index: 30;
-    filter: drop-shadow(0 3px 8px rgba(45, 34, 24, 0.45));
+    transform: translate(-50%, -62%) scale(1.22); z-index: 30;
+    filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48));
   }
+  .pin.selected .pin-badge { border-color: #2c2620; }
   .pin.hidden { opacity: 0.15; pointer-events: none; }
 
   /* Real OpenStreetMap stage */
@@ -178,12 +189,15 @@
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
-    width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
-    filter: drop-shadow(0 2px 5px rgba(45, 34, 24, 0.32));
+    position: relative; width: 46px; height: 46px;
+    display: flex; align-items: center; justify-content: center;
+    filter: drop-shadow(0 3px 6px rgba(45, 34, 24, 0.34));
     transition: transform 0.14s ease;
   }
-  .kok-pin.in-route { width: 40px; height: 40px; }
-  .kok-pin.selected { transform: scale(1.22); filter: drop-shadow(0 3px 8px rgba(45, 34, 24, 0.46)); }
+  .kok-pin.in-route { width: 54px; height: 54px; }
+  .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 21px; height: 21px; font-size: 11px; line-height: 17px; }
+  .kok-pin.selected { transform: scale(1.22); filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48)); }
+  .kok-pin.selected .pin-badge { border-color: #2c2620; }
 
   .legend {
     display: flex; flex-wrap: wrap; gap: 8px 12px;
@@ -770,19 +784,19 @@ function playMeow() {
   } catch (e) {}
 }
 
-function catPinSvg(color, text, inRoute, isSel) {
-  const stroke = isSel ? "#2c2620" : (inRoute ? "#ffd166" : "#fffdf9");
-  const sw = (isSel || inRoute) ? "3.2" : "2.4";
-  return '<svg viewBox="0 0 44 44" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">'
-    + '<path d="M8 18 L11 5 L20 13 L24 13 L33 5 L36 18 A16 15 0 1 1 8 18 Z" fill="' + color + '" stroke="' + stroke + '" stroke-width="' + sw + '" stroke-linejoin="round"/>'
-    + '<polygon points="11.5,14.5 13,8.5 17.5,12.8" fill="#ffd6e0"/>'
-    + '<polygon points="32.5,14.5 31,8.5 26.5,12.8" fill="#ffd6e0"/>'
-    + '<line x1="3" y1="24" x2="10" y2="25" stroke="#fffdf9" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>'
-    + '<line x1="3" y1="28" x2="10" y2="27.5" stroke="#fffdf9" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>'
-    + '<line x1="41" y1="24" x2="34" y2="25" stroke="#fffdf9" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>'
-    + '<line x1="41" y1="28" x2="34" y2="27.5" stroke="#fffdf9" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>'
-    + '<text x="22" y="29" text-anchor="middle" fill="#fffdf9" font-family="Pretendard,sans-serif" font-size="14" font-weight="900">' + escapeHtml(text) + '</text>'
-    + '</svg>';
+const CAT_IMG = {
+  visit: "pin-visit.png",
+  market: "pin-market.png",
+  exp: "pin-exp.png",
+  airbnb: "pin-airbnb.png",
+  near: "pin-near.png",
+  custom: "pin-custom.png"
+};
+function catPinHtml(cat, text) {
+  const img = CAT_IMG[cat] || "pin-visit.png";
+  const color = CAT_COLOR[cat] || "#d96b4d";
+  return '<img src="' + img + '" alt="">'
+    + '<span class="pin-badge" style="background:' + color + '">' + escapeHtml(text) + '</span>';
 }
 
 function escapeHtml(s) {
@@ -936,7 +950,7 @@ function renderIllustMap() {
       + (inRoute ? " in-route" : "");
     btn.style.left = p.x + "%";
     btn.style.top = p.y + "%";
-    btn.innerHTML = catPinSvg(CAT_COLOR[p.cat], inRoute ? String(rIdx + 1) : p.label, inRoute, selectedId === p.id);
+    btn.innerHTML = catPinHtml(p.cat, inRoute ? String(rIdx + 1) : p.label);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -972,14 +986,14 @@ function renderOsmMap() {
     const inRoute = rIdx >= 0;
     if (!matchesFilter(p) && !inRoute) return;
     const isSel = selectedId === p.id;
-    const size = inRoute ? 40 : 34;
+    const size = inRoute ? 54 : 46;
     const text = inRoute ? String(rIdx + 1) : p.label;
     const icon = L.divIcon({
       className: "",
       html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "")
-        + '">' + catPinSvg(CAT_COLOR[p.cat], text, inRoute, isSel) + '</div>',
+        + '">' + catPinHtml(p.cat, text) + '</div>',
       iconSize: [size, size],
-      iconAnchor: [size / 2, size / 2]
+      iconAnchor: [size / 2, size * 0.72]
     });
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
     m.on("click", () => {
