@@ -450,7 +450,7 @@
 
   <section class="creator-drawer" id="creatorDrawer">
     <h3>내 여행 지도 만들기</h3>
-    <p class="creator-sub">가고 싶은 도시 이름을 적으면 실제 지도(OpenStreetMap)가 바로 그 위치로 열려!</p>
+    <p class="creator-sub">가고 싶은 도시·나라 이름을 적으면 내 폰 언어로 지도가 바로 열려!</p>
     <form id="creatorForm">
       <div class="creator-row">
         <input type="text" id="newCityName" class="creator-input" placeholder="예: 부산, 도쿄, 교토, 파리, 방콕, 시모노세키" maxlength="25" autocomplete="off">
@@ -1129,10 +1129,16 @@ async function geocodePlace(query) {
   return null;
 }
 
+let workspaceMode = "sample"; // "sample" | "my"
 function renderCityBar() {
   const bar = document.getElementById("cityBar");
   const all = getAllCities();
-  bar.innerHTML = Object.keys(all).map(k => {
+  const keys = Object.keys(all).filter(k => workspaceMode === "my" ? Boolean(userCities[k]) : true);
+  let html = "";
+  if (workspaceMode === "my") {
+    html += '<button type="button" class="city-tab" id="backToSampleBtn" style="background:#f3f0ea;color:#4a433d;border-color:#d5cec4;">← 샘플 지도 보기</button>';
+  }
+  html += keys.map(k => {
     const c = all[k];
     const isUser = Boolean(userCities[k]);
     return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
@@ -1140,6 +1146,20 @@ function renderCityBar() {
       + (isUser ? ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>' : '')
       + '</button>';
   }).join("");
+  bar.innerHTML = html;
+
+  const backBtn = document.getElementById("backToSampleBtn");
+  if (backBtn) {
+    backBtn.addEventListener("click", () => {
+      workspaceMode = "sample";
+      document.getElementById("creatorDrawer").classList.remove("open");
+      if (userCities[currentCityId]) currentCityId = "myroute";
+      selectedId = null;
+      focusSingleId = null;
+      syncCityState();
+      renderAll();
+    });
+  }
 
   bar.querySelectorAll("[data-del-city]").forEach(x => {
     x.addEventListener("click", (e) => {
@@ -1155,8 +1175,14 @@ function renderCityBar() {
         localStorage.removeItem(autoKey(id));
         localStorage.removeItem(routeKey(id));
       } catch (err) {}
+      const remainingUser = Object.keys(userCities);
       if (currentCityId === id) {
-        currentCityId = "myroute";
+        if (workspaceMode === "my" && remainingUser.length > 0) {
+          currentCityId = remainingUser[0];
+        } else {
+          workspaceMode = "sample";
+          currentCityId = "myroute";
+        }
         selectedId = null;
         focusSingleId = null;
         currentFilter = "all";
@@ -1183,11 +1209,11 @@ function renderCityBar() {
 
 document.getElementById("heroCreateBtn").addEventListener("click", () => {
   const drawer = document.getElementById("creatorDrawer");
-  drawer.classList.toggle("open");
-  if (drawer.classList.contains("open")) {
-    document.getElementById("creatorNote").textContent = "";
-    document.getElementById("newCityName").focus();
-  }
+  workspaceMode = "my";
+  renderCityBar();
+  drawer.classList.add("open");
+  document.getElementById("creatorNote").textContent = "";
+  document.getElementById("newCityName").focus();
 });
 
 function renderPresets() {
