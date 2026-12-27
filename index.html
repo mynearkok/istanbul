@@ -1025,9 +1025,9 @@ function saveUserCities() {
 function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
 function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
 function customKey(cid) { return "mynearkok_h_custom_" + cid; }
-function autoKey(cid) { return "mynearkok_h_auto3_" + cid; }
+function autoKey(cid) { return "mynearkok_h_auto4_" + cid; }
 const USER_LANG = ((navigator.language || "ko").split("-")[0] || "ko").toLowerCase();
-const TR_STORE = "mynearkok_tr_v1_" + USER_LANG + "_";
+const TR_STORE = "mynearkok_tr_v2_" + USER_LANG + "_";
 function needsAutoTranslate(text) {
   if (!text) return false;
   if (USER_LANG === "ko") {
@@ -1042,22 +1042,22 @@ function needsAutoTranslate(text) {
 async function translateBatchToUserLang(places) {
   const toDo = [];
   for (const p of places) {
-    if (p.localizedByOsm) continue;
     const raw = (p.origName || p.name || "").trim();
-    if (!needsAutoTranslate(raw)) continue;
+    if (!needsAutoTranslate(p.name)) continue;
     try {
       const cached = localStorage.getItem(TR_STORE + raw);
-      if (cached) {
-        if (cached !== raw) { p.origName = raw; p.name = cached; }
+      if (cached && !needsAutoTranslate(cached)) {
+        p.origName = raw; p.name = cached;
         continue;
       }
     } catch (e) {}
     toDo.push({ p, raw });
   }
-  if (!toDo.length) return;
-  // Batch in chunks of 25 joined by newline to avoid rate limits
-  for (let i = 0; i < toDo.length; i += 25) {
-    const chunk = toDo.slice(i, i + 25);
+  if (!toDo.length) return false;
+  let changed = false;
+  // Batch in chunks of 10 joined by newline for reliable translation
+  for (let i = 0; i < toDo.length; i += 10) {
+    const chunk = toDo.slice(i, i + 10);
     const joined = chunk.map(x => x.raw).join("\n");
     try {
       const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl="
@@ -1072,11 +1072,13 @@ async function translateBatchToUserLang(places) {
         if (tr && tr !== item.raw) {
           item.p.origName = item.raw;
           item.p.name = tr;
+          changed = true;
           try { localStorage.setItem(TR_STORE + item.raw, tr); } catch (e) {}
         }
       }
     } catch (e) {}
   }
+  return changed;
 }
 function routeKey(cid) { return "mynearkok_h_route_" + cid; }
 
@@ -1691,6 +1693,12 @@ function applyGooglePlaceMeta(p, info) {
   const gLink = document.getElementById("googleReviewLink");
   if (gLink && gLink.dataset.pid === p.id && info.googleMapsUri) {
     gLink.href = info.googleMapsUri;
+  }
+  if (info.displayName && needsAutoTranslate(p.name) && !needsAutoTranslate(info.displayName)) {
+    p.origName = p.origName || p.name;
+    p.name = info.displayName;
+    const titleEl = document.querySelector("#detailBox .detail-title");
+    if (titleEl) titleEl.textContent = info.displayName;
   }
 }
 async function loadDetailPhoto(p, imgEl) {
