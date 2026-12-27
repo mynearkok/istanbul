@@ -1146,6 +1146,8 @@ function renderCityBar() {
       e.stopPropagation();
       const id = x.dataset.delCity;
       if (!userCities[id]) return;
+      const nm = userCities[id].label || "이 지도";
+      if (!window.confirm("'" + nm + "' 지도를 삭제할까?\n\n확인 = 완전 삭제\n취소 = 그대로 저장 유지")) return;
       delete userCities[id];
       saveUserCities();
       try {
