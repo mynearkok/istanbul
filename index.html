@@ -196,8 +196,10 @@
   }
   .kok-pin.in-route { width: 38px; height: 38px; }
   .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 17px; height: 17px; font-size: 9.5px; line-height: 14px; }
-  .kok-pin.selected { transform: scale(1.22); filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48)); }
+  .kok-pin.selected { transform: scale(1.18); filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48)); }
   .kok-pin.selected .pin-badge { border-color: #2c2620; }
+  .kok-pin.pin-compact .pin-badge { min-width: 11px; height: 11px; padding: 0 2px; font-size: 7px; line-height: 9px; border-width: 1px; right: -2px; bottom: -1px; }
+  .kok-pin.pin-compact .pin-star { width: 9px; height: 9px; font-size: 6px; border-width: 1px; top: -2px; right: -2px; }
 
   .legend {
     display: flex; flex-wrap: wrap; gap: 8px 12px;
@@ -804,6 +806,18 @@ function ensureLeaflet() {
     pendingPos = { lat: e.latlng.lat, lng: e.latlng.lng };
     finishPickUI();
   });
+  leafletMap.on("zoomend", () => {
+    if (getCity().mode !== "osm") return;
+    renderOsmMap(true);
+  });
+}
+
+function pinSizeForZoom(zoom, inRoute, isFocus) {
+  const z = (typeof zoom === "number") ? zoom : 12;
+  const base = Math.max(18, Math.min(40, Math.round(18 + (z - 9) * 3.1)));
+  if (isFocus) return Math.min(48, base + 10);
+  if (inRoute) return Math.min(46, base + 5);
+  return base;
 }
 
 function loadUserCities() {
@@ -1152,29 +1166,31 @@ function renderIllustMap() {
   });
 }
 
-function renderOsmMap() {
+function renderOsmMap(skipFit) {
   ensureLeaflet();
   markerLayer.clearLayers();
   routeLayer.clearLayers();
 
   const focusBtn = document.getElementById("focusClearBtn");
   focusBtn.classList.toggle("show", Boolean(focusSingleId));
+  const curZoom = leafletMap.getZoom();
+  const compactCls = curZoom <= 11 ? " pin-compact" : "";
 
   if (focusSingleId) {
     const fp = getPlace(focusSingleId);
     if (fp && typeof fp.lat === "number") {
       const rIdx = routeIds.indexOf(fp.id);
       const inRoute = rIdx >= 0;
-      const size = 42;
+      const size = pinSizeForZoom(curZoom, inRoute, true);
       const text = inRoute ? String(rIdx + 1) : fp.label;
       const icon = L.divIcon({
         className: "",
-        html: '<div class="kok-pin selected' + (inRoute ? " in-route" : "") + '">' + catPinHtml(fp.cat, text, fp.isCustom) + '</div>',
+        html: '<div class="kok-pin selected' + (inRoute ? " in-route" : "") + compactCls + '" style="width:' + size + 'px;height:' + size + 'px;">' + catPinHtml(fp.cat, text, fp.isCustom) + '</div>',
         iconSize: [size, size],
         iconAnchor: [size / 2, size * 0.72]
       });
       L.marker([fp.lat, fp.lng], { icon, zIndexOffset: 950 }).addTo(markerLayer);
-      leafletMap.setView([fp.lat, fp.lng], 14, { animate: true });
+      if (!skipFit) leafletMap.setView([fp.lat, fp.lng], 14, { animate: true });
       return;
     }
   }
@@ -1187,7 +1203,7 @@ function renderOsmMap() {
   if (pts.length >= 2) {
     L.polyline(pts, { color: "rgba(255,253,249,0.92)", weight: 7 }).addTo(routeLayer);
     L.polyline(pts, { color: "#1f2937", weight: 3.5, dashArray: "6 8" }).addTo(routeLayer);
-    leafletMap.fitBounds(L.latLngBounds(pts), { padding: [44, 44], maxZoom: 15 });
+    if (!skipFit) leafletMap.fitBounds(L.latLngBounds(pts), { padding: [44, 44], maxZoom: 15 });
   }
 
   allPlaces().forEach(p => {
@@ -1196,12 +1212,12 @@ function renderOsmMap() {
     const inRoute = rIdx >= 0;
     if (!matchesFilter(p) && !inRoute) return;
     const isSel = selectedId === p.id;
-    const size = inRoute ? 38 : 32;
+    const size = pinSizeForZoom(curZoom, inRoute, isSel);
     const text = inRoute ? String(rIdx + 1) : p.label;
     const icon = L.divIcon({
       className: "",
-      html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "")
-        + '">' + catPinHtml(p.cat, text, p.isCustom) + '</div>',
+      html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "") + compactCls
+        + '" style="width:' + size + 'px;height:' + size + 'px;">' + catPinHtml(p.cat, text, p.isCustom) + '</div>',
       iconSize: [size, size],
       iconAnchor: [size / 2, size * 0.72]
     });
