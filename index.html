@@ -405,6 +405,16 @@
     border: 1.5px solid var(--line); background: var(--surface);
     color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 700;
   }
+  .hero-create-btn {
+    width: 100%; margin: 10px 0 8px; min-height: 46px; padding: 10px 16px;
+    border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #d96b4d, #e88a45);
+    color: #fffdf9; font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 16.5px; letter-spacing: 0.2px; cursor: pointer;
+    box-shadow: 0 5px 14px rgba(217, 107, 77, 0.28);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .hero-create-btn:active { transform: translateY(1px); }
   .money-card {
     margin-top: 14px; padding: 14px; border-radius: var(--radius);
     background: var(--surface); border: 1.5px solid var(--line);
@@ -431,6 +441,8 @@
     </div>
     <span class="badge-pill" id="routeCountBadge">내 여행 · 0곳</span>
   </header>
+
+  <button type="button" class="hero-create-btn" id="heroCreateBtn">＋ 내 여행 지도 만들기 (새 도시 추가)</button>
 
   <nav class="city-bar" id="cityBar" aria-label="여행 도시 선택"></nav>
 
@@ -958,8 +970,7 @@ function renderCityBar() {
     const c = all[k];
     return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
       + escapeHtml(c.label) + '</button>';
-  }).join("")
-  + '<button type="button" class="city-tab create-btn" id="openCreatorBtn">+ 내 여행 지도 만들기</button>';
+  }).join("");
 
   bar.querySelectorAll("[data-city]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -972,16 +983,16 @@ function renderCityBar() {
       renderAll();
     });
   });
-
-  document.getElementById("openCreatorBtn").addEventListener("click", () => {
-    const drawer = document.getElementById("creatorDrawer");
-    drawer.classList.toggle("open");
-    if (drawer.classList.contains("open")) {
-      document.getElementById("creatorNote").textContent = "";
-      document.getElementById("newCityName").focus();
-    }
-  });
 }
+
+document.getElementById("heroCreateBtn").addEventListener("click", () => {
+  const drawer = document.getElementById("creatorDrawer");
+  drawer.classList.toggle("open");
+  if (drawer.classList.contains("open")) {
+    document.getElementById("creatorNote").textContent = "";
+    document.getElementById("newCityName").focus();
+  }
+});
 
 function renderPresets() {
   const city = getCity();
