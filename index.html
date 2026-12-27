@@ -30,7 +30,7 @@
     --amber: #c98a2e;
     --rose: #c75b7a;
     --sage: #588164;
-    --purple: #7c5ba6;
+    --purple: #d96b4d;
     --shadow: 0 8px 24px rgba(60, 42, 24, 0.10);
     --radius: 18px;
   }
@@ -392,6 +392,19 @@
     cursor: pointer; box-shadow: 0 3px 10px rgba(43,36,32,0.18);
   }
   .focus-chip.show { display: inline-flex; }
+  .pin-star {
+    position: absolute; top: -4px; right: -4px; z-index: 5;
+    width: 17px; height: 17px; border-radius: 999px;
+    background: #fbbf24; color: #3b2a10; border: 1.5px solid #fffdf9;
+    font-size: 10px; line-height: 1; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 5px rgba(45,34,24,0.28); pointer-events: none;
+  }
+  .custom-cat {
+    min-height: 36px; padding: 4px 8px; border-radius: 8px;
+    border: 1.5px solid var(--line); background: var(--surface);
+    color: var(--ink); font-family: inherit; font-size: 12.5px; font-weight: 700;
+  }
   .money-card {
     margin-top: 14px; padding: 14px; border-radius: var(--radius);
     background: var(--surface); border: 1.5px solid var(--line);
@@ -462,9 +475,9 @@
         <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
         <span><i class="dot" style="background:var(--amber)"></i>시장·먹거리</span>
         <span><i class="dot" style="background:var(--blue)"></i>체험·야경</span>
-        <span><i class="dot" style="background:var(--rose)"></i>숙소·투어</span>
+        <span><i class="dot" style="background:var(--rose)"></i>숙소·펜션</span>
         <span><i class="dot" style="background:var(--sage)"></i>주변 상가</span>
-        <span><i class="dot" style="background:var(--purple)"></i>내가 콕 한 곳</span>
+        <span><span style="color:#eab308;font-size:13px;line-height:1;">★</span>내가 콕 한 곳</span>
       </div>
     </section>
 
@@ -478,7 +491,14 @@
           <button type="submit" class="custom-submit" id="customSubmitBtn">콕! 찍기</button>
         </div>
         <div class="custom-hint">
-          <span id="pickCoordText">이름만 입력하면 실제 위치 자동 검색!</span>
+          <select id="customCatSelect" class="custom-cat" aria-label="장소 종류">
+            <option value="visit">가볼 만한 곳</option>
+            <option value="market">음식점·카페</option>
+            <option value="exp">체험·야경</option>
+            <option value="airbnb">숙소·펜션</option>
+            <option value="near">주변 상가</option>
+          </select>
+          <span id="pickCoordText" style="flex:1;min-width:0;">이름 치면 자동 검색!</span>
           <button type="button" class="pick-btn" id="pickMapBtn">직접 찍기</button>
         </div>
       </form>
@@ -727,7 +747,7 @@ const CAT_LABEL = {
 };
 const CAT_COLOR = {
   visit: "#d96b4d", market: "#c98a2e", exp: "#2f7c8e",
-  airbnb: "#c75b7a", near: "#588164", custom: "#7c5ba6"
+  airbnb: "#c75b7a", near: "#588164", custom: "#d96b4d"
 };
 const MUST_IDS = new Set([
   "da1", "da3", "da4", "da5", "da6",
@@ -817,6 +837,7 @@ function getPlace(id) { return allPlaces().find(p => p.id === id); }
 function matchesFilter(p) {
   if (currentFilter === "all") return true;
   if (currentFilter === "must") return MUST_IDS.has(p.id);
+  if (currentFilter === "custom") return Boolean(p.isCustom || p.cat === "custom");
   return p.cat === currentFilter;
 }
 let audioCtx = null;
@@ -850,10 +871,12 @@ const CAT_IMG = {
   near: "pin-near.png",
   custom: "pin-custom.png"
 };
-function catPinHtml(cat, text) {
+function catPinHtml(cat, text, isCustom) {
   const img = CAT_IMG[cat] || "pin-visit.png";
   const color = CAT_COLOR[cat] || "#d96b4d";
+  const star = (isCustom || cat === "custom") ? '<span class="pin-star" aria-hidden="true">★</span>' : '';
   return '<img src="' + img + '" alt="">'
+    + star
     + '<span class="pin-badge" style="background:' + color + '">' + escapeHtml(text) + '</span>';
 }
 
@@ -1015,7 +1038,7 @@ function renderIllustMap() {
       + (inRoute ? " in-route" : "");
     btn.style.left = p.x + "%";
     btn.style.top = p.y + "%";
-    btn.innerHTML = catPinHtml(p.cat, inRoute ? String(rIdx + 1) : p.label);
+    btn.innerHTML = catPinHtml(p.cat, inRoute ? String(rIdx + 1) : p.label, p.isCustom);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1046,7 +1069,7 @@ function renderOsmMap() {
       const text = inRoute ? String(rIdx + 1) : fp.label;
       const icon = L.divIcon({
         className: "",
-        html: '<div class="kok-pin selected' + (inRoute ? " in-route" : "") + '">' + catPinHtml(fp.cat, text) + '</div>',
+        html: '<div class="kok-pin selected' + (inRoute ? " in-route" : "") + '">' + catPinHtml(fp.cat, text, fp.isCustom) + '</div>',
         iconSize: [size, size],
         iconAnchor: [size / 2, size * 0.72]
       });
@@ -1078,7 +1101,7 @@ function renderOsmMap() {
     const icon = L.divIcon({
       className: "",
       html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "")
-        + '">' + catPinHtml(p.cat, text) + '</div>',
+        + '">' + catPinHtml(p.cat, text, p.isCustom) + '</div>',
       iconSize: [size, size],
       iconAnchor: [size / 2, size * 0.72]
     });
@@ -1215,7 +1238,7 @@ function renderDetail() {
     + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
     + '<a class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글맵 보기</a>'
     + '<a class="btn-outline" href="' + picUrl + '" target="_blank" rel="noopener">사진 더 보기</a>'
-    + (p.cat === "custom" ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
+    + ((p.isCustom || p.cat === "custom") ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
     + '</div>'
     + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> ' + escapeHtml(getCity().label) + ' 숙소 · 티켓 · 투어 예약 링크 연결</div>';
 
@@ -1416,9 +1439,11 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
   if (!name) { input.focus(); return; }
   const city = getCity();
 
+  const catSel = document.getElementById("customCatSelect");
+  const pickedCat = catSel ? catSel.value : "visit";
   const np = {
-    id: "custom_" + Date.now(), label: "★", cat: "custom", area: "직접 입력", name,
-    desc: "직접 추가한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]로 바로 열려!"
+    id: "custom_" + Date.now(), label: "★", cat: pickedCat, isCustom: true, area: "내가 콕 한 곳", name,
+    desc: "내가 콕 한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]로 바로 열려!"
   };
 
   if (city.mode === "osm") {
