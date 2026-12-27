@@ -834,7 +834,59 @@ function saveUserCities() {
 function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
 function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
 function customKey(cid) { return "mynearkok_h_custom_" + cid; }
-function autoKey(cid) { return "mynearkok_h_auto2_" + cid; }
+function autoKey(cid) { return "mynearkok_h_auto3_" + cid; }
+const USER_LANG = ((navigator.language || "ko").split("-")[0] || "ko").toLowerCase();
+const TR_STORE = "mynearkok_tr_v1_" + USER_LANG + "_";
+function needsAutoTranslate(text) {
+  if (!text) return false;
+  if (USER_LANG === "ko") {
+    // Already has Korean? Only translate if no Korean at all and contains non-ASCII/foreign script
+    return !/[가-힣]/.test(text) && /[\u3040-\u30ff\u3400-\u9fff\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f\u0370-\u03ff]/.test(text);
+  }
+  if (USER_LANG === "ja") return /[\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/.test(text);
+  if (USER_LANG === "zh") return /[\uac00-\ud7af\u3040-\u30ff\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/.test(text);
+  // For en / other Latin-script browsers: translate CJK/Hangul/Arabic/Thai/Cyrillic
+  return /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0e00-\u0e7f]/.test(text);
+}
+async function translateBatchToUserLang(places) {
+  const toDo = [];
+  for (const p of places) {
+    if (p.localizedByOsm) continue;
+    const raw = (p.origName || p.name || "").trim();
+    if (!needsAutoTranslate(raw)) continue;
+    try {
+      const cached = localStorage.getItem(TR_STORE + raw);
+      if (cached) {
+        if (cached !== raw) { p.origName = raw; p.name = cached; }
+        continue;
+      }
+    } catch (e) {}
+    toDo.push({ p, raw });
+  }
+  if (!toDo.length) return;
+  // Batch in chunks of 25 joined by newline to avoid rate limits
+  for (let i = 0; i < toDo.length; i += 25) {
+    const chunk = toDo.slice(i, i + 25);
+    const joined = chunk.map(x => x.raw).join("\n");
+    try {
+      const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl="
+        + encodeURIComponent(USER_LANG) + "&dt=t&q=" + encodeURIComponent(joined);
+      const r = await fetch(u);
+      if (!r.ok) continue;
+      const d = await r.json();
+      const lines = (d && Array.isArray(d[0]) ? d[0].map(part => part[0] || "").join("") : "").split("\n");
+      for (let j = 0; j < chunk.length; j++) {
+        const tr = (lines[j] || "").trim();
+        const item = chunk[j];
+        if (tr && tr !== item.raw) {
+          item.p.origName = item.raw;
+          item.p.name = tr;
+          try { localStorage.setItem(TR_STORE + item.raw, tr); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+}
 function routeKey(cid) { return "mynearkok_h_route_" + cid; }
 
 function loadAutoPlaces(cid) {
@@ -1011,7 +1063,9 @@ async function fetchAutoNearby(city, useMapCenter) {
     const picked = [];
     for (const e of els) {
       const t = e.tags || {};
-      const name = (t["name:ko"] || t.name || "").trim();
+      const locName = (t["name:" + USER_LANG] || "").trim();
+      const rawName = (t.name || "").trim();
+      const name = (locName || rawName || "").trim();
       const elat = (typeof e.lat === "number") ? e.lat : (e.center && e.center.lat);
       const elng = (typeof e.lon === "number") ? e.lon : (e.center && e.center.lon);
       if (!name || seen.has(name) || typeof elat !== "number" || typeof elng !== "number") continue;
@@ -1035,10 +1089,18 @@ async function fetchAutoNearby(city, useMapCenter) {
         cat,
         area: city.label + " · " + sub,
         name,
+        origName: rawName || name,
+        localizedByOsm: Boolean(locName),
         lat: elat,
         lng: elng,
         desc: city.label + " 주변에서 자동으로 불러온 " + sub + "이야. [+ 경로에 담기]를 눌러 내 코스에 추가해 봐!"
       });
+    }
+    await translateBatchToUserLang(picked);
+    for (const p of picked) {
+      if (p.origName && p.origName !== p.name && !p.area.includes(p.origName)) {
+        p.area = p.area + " · " + p.origName;
+      }
     }
     if (currentCityId === city.id) {
       autoPlaces = picked;
@@ -1321,8 +1383,8 @@ async function fetchGooglePlacePhoto(p) {
   } catch (e) {}
   try {
     const body = {
-      textQuery: (p.name + " " + (p.area || "")).trim(),
-      languageCode: "ko",
+      textQuery: ((p.origName || p.name) + " " + (p.area || "").split("·")[0]).trim(),
+      languageCode: USER_LANG,
       maxResultCount: 1
     };
     if (typeof p.lat === "number" && typeof p.lng === "number") {
