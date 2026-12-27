@@ -432,6 +432,53 @@
     border: 1px solid var(--line); font-size: 12.5px;
   }
   .money-slot strong { display: block; margin-bottom: 2px; font-size: 13px; }
+  .trip-start-card {
+    margin: 10px 0 12px; padding: 16px; border-radius: 20px;
+    background: linear-gradient(160deg, #fffdf9 0%, #fff4eb 100%);
+    border: 2px solid #f2cfb5;
+    box-shadow: 0 8px 22px rgba(217, 107, 77, 0.14);
+  }
+  .trip-start-card h2 {
+    margin: 0 0 4px; font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 20px; font-weight: 400; color: #3d2c24;
+  }
+  .trip-start-sub { margin: 0 0 12px; font-size: 12.5px; color: #7e6659; }
+  .ts-label { display: block; margin: 11px 0 6px; font-size: 13px; font-weight: 800; color: #4f3a30; }
+  .ts-input {
+    width: 100%; padding: 11px 13px; border-radius: 13px;
+    border: 1.5px solid #e7c9b3; background: #fff; font-size: 14.5px;
+    outline: none; color: #3d2c24;
+  }
+  .ts-input:focus { border-color: #d96b4d; box-shadow: 0 0 0 3px rgba(217,107,77,.14); }
+  .ts-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .ts-chip {
+    padding: 6px 11px; border-radius: 999px; border: 1.5px solid #e6d3c4;
+    background: #fff; color: #5b463b; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .ts-chip.active { background: #d96b4d; border-color: #d96b4d; color: #fff; }
+  .ts-go-btn {
+    width: 100%; margin-top: 14px; padding: 13px 16px; border: 0; border-radius: 14px;
+    background: linear-gradient(135deg, #ef8354 0%, #d96b4d 100%); color: #fff;
+    font-family: "Jua", "Pretendard", sans-serif; font-size: 17px; cursor: pointer;
+    box-shadow: 0 5px 14px rgba(217, 107, 77, 0.28);
+  }
+  .ts-skip-btn {
+    display: block; width: 100%; margin-top: 8px; padding: 6px;
+    border: 0; background: transparent; color: #8c7568; font-size: 12.5px;
+    text-decoration: underline; cursor: pointer;
+  }
+  .ts-msg { margin: 8px 0 0; font-size: 12.5px; color: #c85234; font-weight: 700; }
+  .trip-brief-bar {
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 8px 0 10px; padding: 9px 12px; border-radius: 13px;
+    background: #fff4eb; border: 1.5px solid #f0ceb6; font-size: 12.5px; color: #523b30;
+  }
+  .trip-brief-bar.open { display: flex; }
+  .trip-brief-bar button {
+    flex-shrink: 0; padding: 5px 10px; border-radius: 999px;
+    border: 1.5px solid #e3bfa6; background: #fff; color: #a94f35;
+    font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
 </style>
 </head>
 <body>
@@ -443,6 +490,62 @@
     </div>
     <span class="badge-pill" id="routeCountBadge">내 여행 · 0곳</span>
   </header>
+
+  <section class="trip-start-card" id="tripStartCard">
+    <h2>여행, 어디부터 시작할까?</h2>
+    <p class="trip-start-sub">타고 가는 방법과 하차하는 곳부터 정하면, 경로 1번이 딱 거기서 시작돼!</p>
+    <label class="ts-label" for="tsDestInput">1. 어디로 떠나?</label>
+    <input type="text" id="tsDestInput" class="ts-input" placeholder="예: 시모노세키, 대만, 오사카, 부산, 제주" maxlength="25" autocomplete="off">
+    <div class="ts-chips" id="tsDestChips">
+      <button type="button" class="ts-chip" data-dest="시모노세키">시모노세키</button>
+      <button type="button" class="ts-chip" data-dest="대만">대만</button>
+      <button type="button" class="ts-chip" data-dest="오사카">오사카</button>
+      <button type="button" class="ts-chip" data-dest="제주">제주</button>
+      <button type="button" class="ts-chip" data-dest="부산">부산</button>
+      <button type="button" class="ts-chip" data-dest="이스탄불">이스탄불</button>
+    </div>
+
+    <span class="ts-label">2. 무얼 타고 가? · 어디서 내려?</span>
+    <div class="ts-chips" id="tsTransChips">
+      <button type="button" class="ts-chip" data-trans="자차·렌트">🚗 자차·렌트</button>
+      <button type="button" class="ts-chip active" data-trans="대중교통">🚌 대중교통</button>
+      <button type="button" class="ts-chip" data-trans="비행기">✈️ 비행기</button>
+      <button type="button" class="ts-chip" data-trans="배·페리">🚢 배·페리</button>
+      <button type="button" class="ts-chip" data-trans="기차·KTX">🚆 기차·KTX</button>
+    </div>
+    <input type="text" id="tsStartInput" class="ts-input" style="margin-top:8px;" placeholder="하차/출발 지점 (예: 시모노세키항, 타오위안공항, 부산역)" maxlength="35" autocomplete="off">
+
+    <span class="ts-label">3. 뭐 하고 싶어? (여러 개 선택 가능)</span>
+    <div class="ts-chips" id="tsVibeChips">
+      <button type="button" class="ts-chip" data-vibe="맛집·로컬" data-cat="market">🍜 맛집·로컬</button>
+      <button type="button" class="ts-chip" data-vibe="카페" data-cat="market">☕ 카페</button>
+      <button type="button" class="ts-chip" data-vibe="온천·휴양" data-cat="visit">♨️ 온천·휴양</button>
+      <button type="button" class="ts-chip" data-vibe="명소·사진" data-cat="visit">📸 명소·사진</button>
+      <button type="button" class="ts-chip" data-vibe="체험·야경" data-cat="exp">🌃 체험·야경</button>
+      <button type="button" class="ts-chip" data-vibe="숙소·펜션" data-cat="airbnb">🏨 숙소·펜션</button>
+    </div>
+
+    <span class="ts-label">4. 며칠 · 누구랑?</span>
+    <div class="ts-chips" id="tsDaysChips">
+      <button type="button" class="ts-chip" data-days="당일치기">당일치기</button>
+      <button type="button" class="ts-chip" data-days="1박2일">1박2일</button>
+      <button type="button" class="ts-chip active" data-days="2박3일+">2박3일+</button>
+    </div>
+    <div class="ts-chips" id="tsWhoChips">
+      <button type="button" class="ts-chip" data-who="혼자">혼자</button>
+      <button type="button" class="ts-chip active" data-who="둘이">둘이</button>
+      <button type="button" class="ts-chip" data-who="가족·친구">가족·친구</button>
+    </div>
+
+    <button type="button" class="ts-go-btn" id="tsGoBtn">내 여행 지도 콕! 시작하기</button>
+    <p class="ts-msg" id="tsMsg" aria-live="polite"></p>
+    <button type="button" class="ts-skip-btn" id="tsSkipBtn">건너뛰고 샘플 지도 바로 보기</button>
+  </section>
+
+  <div class="trip-brief-bar" id="tripBriefBar">
+    <span id="tripBriefText"></span>
+    <button type="button" id="tripBriefEditBtn">조건 바꾸기</button>
+  </div>
 
   <button type="button" class="hero-create-btn" id="heroCreateBtn">＋ 내 여행 지도 만들기 (새 도시 추가)</button>
 
@@ -534,7 +637,7 @@
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
       <button type="button" id="requestMapBtn" class="request-btn">손그림 지도 제작 요청하기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
-      <p class="cost-note">손그림 5곳 + 나머지 도시 실제 지도(OSM) · API 요금 0원</p>
+      <p class="cost-note">구글 지도(접속 언어 자동) + 손그림 지도 6곳 · 일일 무료 한도 내 0원</p>
     </aside>
   </div>
 
@@ -1695,7 +1798,13 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     msg.textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
     return;
   }
-  const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
+  const brief = loadTripBrief();
+  const briefLine = brief
+    ? ("\n이동·출발: " + [brief.transport, brief.startPoint].filter(Boolean).join(" → ")
+      + "\n기간·동행: " + [brief.days, brief.who].filter(Boolean).join(" · ")
+      + (brief.vibes && brief.vibes.length ? ("\n취향: " + brief.vibes.join(", ")) : ""))
+    : "";
+  const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
     msg.textContent = "제작 요청 문구 복사 완료! (" + names.length + "곳) 붙여 넣어 보내면 손그림 지도 만들어 드려요!";
@@ -1728,7 +1837,7 @@ document.getElementById("creatorForm").addEventListener("submit", async (e) => {
   }
 
   goBtn.disabled = true;
-  note.textContent = "'" + name + "' 실제 지도(OpenStreetMap) 위치 찾는 중…";
+  note.textContent = "'" + name + "' 지도 위치 찾는 중…";
   const hit = await geocodePlace(name);
   goBtn.disabled = false;
 
@@ -1909,6 +2018,183 @@ document.getElementById("shareRouteBtn").addEventListener("click", async () => {
     msg.textContent = "주소창 링크를 복사해 줘.";
   }
 });
+
+// === 4-Step Travel Start Onboarding (Destination + Transport/Arrival + Vibes + Days/Who) ===
+const BRIEF_STORE = "mynearkok_trip_brief_v1";
+function loadTripBrief() {
+  try { return JSON.parse(localStorage.getItem(BRIEF_STORE) || "null"); } catch (e) { return null; }
+}
+function saveTripBrief(b) {
+  try { localStorage.setItem(BRIEF_STORE, JSON.stringify(b)); } catch (e) {}
+}
+function renderTripBriefBar() {
+  const b = loadTripBrief();
+  const bar = document.getElementById("tripBriefBar");
+  const txt = document.getElementById("tripBriefText");
+  if (!b || !b.dest) { bar.classList.remove("open"); return; }
+  const parts = ["✈️ " + b.dest];
+  if (b.transport) parts.push(b.transport);
+  if (b.startPoint) parts.push("하차:" + b.startPoint);
+  if (b.days) parts.push(b.days);
+  if (b.who) parts.push(b.who);
+  if (b.vibes && b.vibes.length) parts.push(b.vibes.join("·"));
+  txt.textContent = parts.join(" · ");
+  bar.classList.add("open");
+}
+(function initTripStart() {
+  const card = document.getElementById("tripStartCard");
+  const destInput = document.getElementById("tsDestInput");
+  const startInput = document.getElementById("tsStartInput");
+  const msg = document.getElementById("tsMsg");
+  const goBtn = document.getElementById("tsGoBtn");
+
+  if (location.hash && location.hash.includes("r=")) {
+    card.style.display = "none";
+  }
+  renderTripBriefBar();
+
+  document.querySelectorAll("#tsDestChips [data-dest]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      destInput.value = btn.dataset.dest;
+      document.querySelectorAll("#tsDestChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+      msg.textContent = "";
+    });
+  });
+  document.querySelectorAll("#tsTransChips [data-trans]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tsTransChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+    });
+  });
+  document.querySelectorAll("#tsVibeChips [data-vibe]").forEach(btn => {
+    btn.addEventListener("click", () => btn.classList.toggle("active"));
+  });
+  document.querySelectorAll("#tsDaysChips [data-days]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tsDaysChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+    });
+  });
+  document.querySelectorAll("#tsWhoChips [data-who]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#tsWhoChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+    });
+  });
+
+  document.getElementById("tsSkipBtn").addEventListener("click", () => {
+    card.style.display = "none";
+  });
+  document.getElementById("tripBriefEditBtn").addEventListener("click", () => {
+    const b = loadTripBrief();
+    if (b && b.dest) destInput.value = b.dest;
+    if (b && b.startPoint) startInput.value = b.startPoint;
+    card.style.display = "block";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  goBtn.addEventListener("click", async () => {
+    const dest = destInput.value.trim();
+    if (!dest) {
+      msg.textContent = "먼저 가고 싶은 도시나 나라를 입력하거나 골라 줘!";
+      destInput.focus();
+      return;
+    }
+    const transEl = document.querySelector("#tsTransChips .ts-chip.active");
+    const transport = transEl ? transEl.dataset.trans : "";
+    const startPoint = startInput.value.trim();
+    const vibeEls = Array.from(document.querySelectorAll("#tsVibeChips .ts-chip.active"));
+    const vibes = vibeEls.map(el => el.dataset.vibe);
+    const cats = Array.from(new Set(vibeEls.map(el => el.dataset.cat).filter(Boolean)));
+    const daysEl = document.querySelector("#tsDaysChips .ts-chip.active");
+    const whoEl = document.querySelector("#tsWhoChips .ts-chip.active");
+    const brief = {
+      dest,
+      transport,
+      startPoint,
+      vibes,
+      days: daysEl ? daysEl.dataset.days : "",
+      who: whoEl ? whoEl.dataset.who : ""
+    };
+    saveTripBrief(brief);
+    renderTripBriefBar();
+
+    goBtn.disabled = true;
+    msg.textContent = "'" + dest + "' 지도를 준비하는 중…";
+
+    // Geocode arrival/drop-off point first so route #1 starts right where they get off!
+    let startHit = null;
+    if (startPoint) {
+      startHit = await geocodePlace(startPoint);
+      if (!startHit) startHit = await geocodePlace(startPoint + " " + dest);
+    }
+
+    let targetId = null;
+    const existingUser = Object.values(userCities).find(c => c.label === dest);
+    const matchedBuiltin = Object.values(BUILTIN_CITIES).find(c => dest.includes(c.label) || c.label.includes(dest));
+    if (existingUser) {
+      targetId = existingUser.id;
+      workspaceMode = "my";
+      if (startHit) {
+        userCities[targetId].center = [startHit.lat, startHit.lng];
+        userCities[targetId].zoom = 13;
+        saveUserCities();
+      }
+    } else if (matchedBuiltin && !startPoint) {
+      targetId = matchedBuiltin.id;
+      workspaceMode = "sample";
+    } else {
+      const hit = startHit || await geocodePlace(dest);
+      if (!hit) {
+        goBtn.disabled = false;
+        msg.textContent = "위치를 못 찾았어. 조금 더 큰 도시 이름으로 적어 줘! (예: 부산, 도쿄, 대만)";
+        return;
+      }
+      targetId = "u_" + Date.now();
+      userCities[targetId] = {
+        id: targetId, mode: "osm", label: dest,
+        title: "MyNear콕 " + dest + " 지도",
+        sub: [transport, startPoint ? ("하차: " + startPoint) : "", brief.days, brief.who].filter(Boolean).join(" · "),
+        center: [hit.lat, hit.lng], zoom: startHit ? 13 : hit.zoom, querySuffix: dest,
+        defaultRoute: [], presets: [], places: []
+      };
+      saveUserCities();
+      workspaceMode = "my";
+    }
+
+    goBtn.disabled = false;
+    currentCityId = targetId;
+    selectedId = null;
+    focusSingleId = null;
+    currentFilter = (cats.length === 1) ? cats[0] : "all";
+    document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === currentFilter));
+    syncCityState();
+
+    // Pin arrival/drop-off point as #1 starting stop in routeIds!
+    if (startPoint && startHit) {
+      const startId = "start_" + Date.now();
+      const startPin = {
+        id: startId,
+        label: "출발",
+        cat: "visit",
+        isCustom: true,
+        area: dest + " · 하차·출발 (" + (transport || "이동") + ")",
+        name: startPoint,
+        origName: startPoint,
+        lat: startHit.lat,
+        lng: startHit.lng,
+        desc: (transport ? (transport + "로 도착해 ") : "") + "여기서 여행 코스가 시작돼! 다음 목적지를 [+ 경로에 담기]로 이어 봐."
+      };
+      customPlaces = [startPin].concat(customPlaces.filter(x => x.name !== startPoint));
+      saveCustomPlaces(targetId, customPlaces);
+      routeIds = [startId].concat(routeIds.filter(id => id !== startId));
+      saveRoute(targetId, routeIds);
+      selectedId = startId;
+    }
+
+    card.style.display = "none";
+    msg.textContent = "";
+    renderAll();
+    document.getElementById("filterBar").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+})();
 
 renderAll();
 </script>
