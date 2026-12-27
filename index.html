@@ -516,7 +516,10 @@
       </form>
 
       <div class="dir-inline" style="margin:10px 0 12px;">
-        <h3 style="margin:0 0 6px;font-size:13.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;font-size:13.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
+          <button type="button" id="reloadNearbyBtn" style="display:none;padding:3px 9px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;">↻ 주변 불러오기</button>
+        </div>
         <div class="dir-grid" id="dirGrid" style="max-height:260px;overflow-y:auto;padding-right:2px;grid-template-columns:1fr;"></div>
       </div>
 
@@ -780,6 +783,8 @@ let focusSingleId = null; // when set, map shows ONLY this 1 pin so pins never o
 let pendingPos = null; // {x,y} for illust, {lat,lng} for osm
 let isPicking = false;
 let customPlaces = [];
+let autoPlaces = [];
+let autoLoadingCity = null;
 let routeIds = [];
 
 // Lazy Leaflet map (for non-illustrated cities)
@@ -815,7 +820,20 @@ function saveUserCities() {
 function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
 function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
 function customKey(cid) { return "mynearkok_h_custom_" + cid; }
+function autoKey(cid) { return "mynearkok_h_auto_" + cid; }
 function routeKey(cid) { return "mynearkok_h_route_" + cid; }
+
+function loadAutoPlaces(cid) {
+  try {
+    const raw = localStorage.getItem(autoKey(cid));
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter(p => p && p.id && p.name) : [];
+  } catch (e) { return []; }
+}
+function saveAutoPlaces(cid, list) {
+  try { localStorage.setItem(autoKey(cid), JSON.stringify(list)); } catch (e) {}
+}
 
 function loadCustomPlaces(cid) {
   try {
@@ -830,7 +848,7 @@ function saveCustomPlaces(cid, list) {
 }
 function loadRoute(cid) {
   const city = getAllCities()[cid] || BUILTIN_CITIES.istanbul;
-  const all = city.places.concat(loadCustomPlaces(cid));
+  const all = city.places.concat(loadAutoPlaces(cid), loadCustomPlaces(cid));
   try {
     const raw = localStorage.getItem(routeKey(cid));
     if (raw) {
@@ -844,7 +862,7 @@ function saveRoute(cid, list) {
   try { localStorage.setItem(routeKey(cid), JSON.stringify(list)); } catch (e) {}
 }
 
-function allPlaces() { return getCity().places.concat(customPlaces); }
+function allPlaces() { return getCity().places.concat(autoPlaces, customPlaces); }
 function getPlace(id) { return allPlaces().find(p => p.id === id); }
 function matchesFilter(p) {
   if (currentFilter === "all") return true;
@@ -910,8 +928,11 @@ function finishPickUI() {
 function syncCityState() {
   const city = getCity();
   customPlaces = loadCustomPlaces(city.id);
+  autoPlaces = loadAutoPlaces(city.id);
   routeIds = loadRoute(city.id);
   const all = allPlaces();
+  const reloadBtn = document.getElementById("reloadNearbyBtn");
+  if (reloadBtn) reloadBtn.style.display = (city.mode === "osm") ? "inline-flex" : "none";
   if (!selectedId || !all.some(p => p.id === selectedId)) {
     selectedId = routeIds[0] || (all[0] ? all[0].id : null);
   }
@@ -939,11 +960,77 @@ function syncCityState() {
       leafletMap.setView(city.center, city.zoom || 12);
       renderOsmMap();
     }, 120);
+    // Auto-fetch nearby places (attractions, restaurants/cafes, hotels/pensions) for new cities!
+    if (city.places.length === 0 && autoPlaces.length === 0 && autoLoadingCity !== city.id) {
+      fetchAutoNearby(city, false);
+    }
   } else {
     osmStage.style.display = "none";
     illustStage.style.display = "block";
     document.getElementById("cityMapImg").src = city.img;
   }
+}
+
+async function fetchAutoNearby(city, useMapCenter) {
+  if (!city || city.mode !== "osm") return;
+  autoLoadingCity = city.id;
+  renderDirectory();
+  const center = (useMapCenter && leafletMap)
+    ? [leafletMap.getCenter().lat, leafletMap.getCenter().lng]
+    : city.center;
+  const [lat, lng] = center;
+  const q = '[out:json][timeout:12];('
+    + 'node["tourism"~"attraction|museum|viewpoint|theme_park|zoo|aquarium"](around:5000,' + lat + ',' + lng + ');'
+    + 'node["amenity"~"restaurant|cafe"](around:3000,' + lat + ',' + lng + ');'
+    + 'node["tourism"~"hotel|guest_house|resort|hostel|chalet"](around:5000,' + lat + ',' + lng + ');'
+    + ');out body 120;';
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+      body: "data=" + encodeURIComponent(q)
+    });
+    const data = await res.json();
+    const els = Array.isArray(data.elements) ? data.elements : [];
+    const seen = new Set(city.places.map(p => p.name));
+    const counts = { visit: 0, market: 0, airbnb: 0 };
+    const picked = [];
+    for (const e of els) {
+      const t = e.tags || {};
+      const name = (t["name:ko"] || t.name || "").trim();
+      if (!name || seen.has(name)) continue;
+      let cat = null, sub = "";
+      if (["attraction", "museum", "viewpoint", "theme_park", "zoo", "aquarium"].includes(t.tourism)) {
+        cat = "visit"; sub = "주변 명소";
+      } else if (t.amenity === "restaurant") {
+        cat = "market"; sub = "주변 음식점";
+      } else if (t.amenity === "cafe") {
+        cat = "market"; sub = "주변 카페";
+      } else if (["hotel", "guest_house", "resort", "hostel", "chalet"].includes(t.tourism)) {
+        cat = "airbnb"; sub = t.tourism === "hotel" ? "주변 호텔" : "주변 숙소·펜션";
+      }
+      if (!cat || counts[cat] >= 8) continue;
+      counts[cat]++;
+      seen.add(name);
+      const prefix = cat === "visit" ? "명" : (cat === "market" ? "식" : "숙");
+      picked.push({
+        id: "auto_" + city.id + "_" + e.id,
+        label: prefix + counts[cat],
+        cat,
+        area: city.label + " · " + sub,
+        name,
+        lat: e.lat,
+        lng: e.lon,
+        desc: city.label + " 주변에서 자동으로 불러온 " + sub + "이야. [+ 경로에 담기]를 눌러 내 코스에 추가해 봐!"
+      });
+    }
+    if (currentCityId === city.id) {
+      autoPlaces = picked;
+      saveAutoPlaces(city.id, picked);
+    }
+  } catch (e) {}
+  if (autoLoadingCity === city.id) autoLoadingCity = null;
+  if (currentCityId === city.id) renderAll();
 }
 
 async function geocodePlace(query) {
@@ -1279,9 +1366,14 @@ function toggleRoute(id) {
 
 function renderDirectory() {
   const grid = document.getElementById("dirGrid");
+  const city = getCity();
+  if (autoLoadingCity === city.id) {
+    grid.innerHTML = '<div class="route-empty">"' + escapeHtml(city.label) + '" 주변 명소·음식점·숙소 자동으로 불러오는 중…</div>';
+    return;
+  }
   const list = allPlaces().filter(matchesFilter);
   if (!list.length) {
-    grid.innerHTML = '<div class="route-empty">이 분류엔 아직 장소가 없어! 직접 추가해 봐.</div>';
+    grid.innerHTML = '<div class="route-empty">이 분류엔 아직 장소가 없어! <strong>↻ 주변 불러오기</strong> 또는 <strong>콕! 찍기</strong>를 써 봐.</div>';
     return;
   }
   grid.innerHTML = list.map(p => {
@@ -1341,6 +1433,13 @@ document.querySelectorAll(".chip").forEach(chip => {
 document.getElementById("focusClearBtn").addEventListener("click", () => {
   focusSingleId = null;
   renderAll();
+});
+
+document.getElementById("reloadNearbyBtn").addEventListener("click", () => {
+  const city = getCity();
+  if (city.mode === "osm" && autoLoadingCity !== city.id) {
+    fetchAutoNearby(city, true);
+  }
 });
 
 document.getElementById("requestMapBtn").addEventListener("click", async () => {
