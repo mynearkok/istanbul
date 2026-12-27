@@ -160,22 +160,22 @@
 
   .pin {
     position: absolute; transform: translate(-50%, -62%);
-    width: 44px; height: 44px; padding: 0; border: none; background: transparent;
+    width: 30px; height: 30px; padding: 0; border: none; background: transparent;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     transition: transform 0.14s ease;
-    filter: drop-shadow(0 3px 6px rgba(45, 34, 24, 0.34));
+    filter: drop-shadow(0 2px 4px rgba(45, 34, 24, 0.3));
   }
   .pin img, .kok-pin img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
   .pin-badge {
-    position: absolute; right: -2px; bottom: -2px;
-    min-width: 19px; height: 19px; padding: 0 4px;
-    border-radius: 999px; border: 2px solid #fffdf9;
+    position: absolute; right: -3px; bottom: -2px;
+    min-width: 15px; height: 15px; padding: 0 3px;
+    border-radius: 999px; border: 1.5px solid #fffdf9;
     color: #fffdf9; font-family: "Pretendard", sans-serif;
-    font-size: 10px; font-weight: 900; line-height: 15px;
-    text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.28);
+    font-size: 8.5px; font-weight: 900; line-height: 12px;
+    text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.28);
   }
-  .pin.in-route { width: 52px; height: 52px; z-index: 20; }
-  .pin.in-route .pin-badge { border-color: #ffd166; min-width: 21px; height: 21px; font-size: 11px; line-height: 17px; }
+  .pin.in-route { width: 36px; height: 36px; z-index: 20; }
+  .pin.in-route .pin-badge { border-color: #ffd166; min-width: 17px; height: 17px; font-size: 9.5px; line-height: 14px; }
   .pin.selected {
     transform: translate(-50%, -62%) scale(1.22); z-index: 30;
     filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48));
@@ -189,13 +189,13 @@
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
-    position: relative; width: 46px; height: 46px;
+    position: relative; width: 32px; height: 32px;
     display: flex; align-items: center; justify-content: center;
-    filter: drop-shadow(0 3px 6px rgba(45, 34, 24, 0.34));
+    filter: drop-shadow(0 2px 4px rgba(45, 34, 24, 0.3));
     transition: transform 0.14s ease;
   }
-  .kok-pin.in-route { width: 54px; height: 54px; }
-  .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 21px; height: 21px; font-size: 11px; line-height: 17px; }
+  .kok-pin.in-route { width: 38px; height: 38px; }
+  .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 17px; height: 17px; font-size: 9.5px; line-height: 14px; }
   .kok-pin.selected { transform: scale(1.22); filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48)); }
   .kok-pin.selected .pin-badge { border-color: #2c2620; }
 
@@ -352,26 +352,26 @@
     margin: 0 0 8px; font-family: "Jua", "Pretendard", sans-serif;
     font-size: 18px; font-weight: 400;
   }
-  .dir-grid { display: grid; grid-template-columns: 1fr; gap: 7px; }
+  .dir-grid { display: grid; grid-template-columns: 1fr; gap: 9px; }
   @media (min-width: 640px) { .dir-grid { grid-template-columns: 1fr 1fr; } }
   .place-row {
-    display: grid; grid-template-columns: 32px 1fr auto;
-    align-items: center; gap: 9px; padding: 9px 11px;
-    border-radius: 13px; background: var(--surface); border: 1.5px solid var(--line); cursor: pointer;
+    display: grid; grid-template-columns: 36px 1fr auto;
+    align-items: center; gap: 11px; padding: 12px 13px;
+    border-radius: 14px; background: var(--surface); border: 1.5px solid var(--line); cursor: pointer;
   }
   .place-row.active { border-color: var(--coral); background: #fff7f3; }
   .row-pin {
-    width: 30px; height: 30px; border-radius: 999px; color: #fffdf9;
-    font-size: 12px; font-weight: 800; display: inline-flex;
+    width: 34px; height: 34px; border-radius: 999px; color: #fffdf9;
+    font-size: 13px; font-weight: 800; display: inline-flex;
     align-items: center; justify-content: center;
   }
   .row-meta { min-width: 0; }
-  .row-name { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row-sub { font-size: 11.5px; color: var(--muted); }
+  .row-name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-sub { font-size: 12.5px; color: var(--muted); }
   .row-toggle {
-    min-height: 36px; padding: 5px 10px; border-radius: 9px;
+    min-height: 40px; padding: 6px 13px; border-radius: 10px;
     border: 1.5px solid var(--line); background: var(--surface-soft);
-    color: var(--ink); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+    color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .row-toggle.added { background: #1f2937; border-color: #1f2937; color: #ffd166; }
 
@@ -393,10 +393,10 @@
   }
   .focus-chip.show { display: inline-flex; }
   .pin-star {
-    position: absolute; top: -4px; right: -4px; z-index: 5;
-    width: 17px; height: 17px; border-radius: 999px;
+    position: absolute; top: -3px; right: -3px; z-index: 5;
+    width: 13px; height: 13px; border-radius: 999px;
     background: #fbbf24; color: #3b2a10; border: 1.5px solid #fffdf9;
-    font-size: 10px; line-height: 1; font-weight: 900;
+    font-size: 8px; line-height: 1; font-weight: 900;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 2px 5px rgba(45,34,24,0.28); pointer-events: none;
   }
@@ -515,12 +515,12 @@
         </div>
       </form>
 
-      <div class="dir-inline" style="margin:10px 0 12px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-          <h3 style="margin:0;font-size:13.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
-          <button type="button" id="reloadNearbyBtn" style="display:none;padding:3px 9px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;">↻ 주변 불러오기</button>
+      <div class="dir-inline" style="margin:12px 0 14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <h3 style="margin:0;font-size:15.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
+          <button type="button" id="reloadNearbyBtn" style="display:none;padding:5px 11px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">↻ 주변 불러오기</button>
         </div>
-        <div class="dir-grid" id="dirGrid" style="max-height:260px;overflow-y:auto;padding-right:2px;grid-template-columns:1fr;"></div>
+        <div class="dir-grid" id="dirGrid" style="max-height:460px;overflow-y:auto;padding-right:2px;grid-template-columns:1fr;"></div>
       </div>
 
       <div class="presets" id="presetBar"></div>
@@ -820,7 +820,7 @@ function saveUserCities() {
 function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
 function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
 function customKey(cid) { return "mynearkok_h_custom_" + cid; }
-function autoKey(cid) { return "mynearkok_h_auto_" + cid; }
+function autoKey(cid) { return "mynearkok_h_auto2_" + cid; }
 function routeKey(cid) { return "mynearkok_h_route_" + cid; }
 
 function loadAutoPlaces(cid) {
@@ -979,11 +979,11 @@ async function fetchAutoNearby(city, useMapCenter) {
     ? [leafletMap.getCenter().lat, leafletMap.getCenter().lng]
     : city.center;
   const [lat, lng] = center;
-  const q = '[out:json][timeout:12];('
-    + 'node["tourism"~"attraction|museum|viewpoint|theme_park|zoo|aquarium"](around:5000,' + lat + ',' + lng + ');'
-    + 'node["amenity"~"restaurant|cafe"](around:3000,' + lat + ',' + lng + ');'
-    + 'node["tourism"~"hotel|guest_house|resort|hostel|chalet"](around:5000,' + lat + ',' + lng + ');'
-    + ');out body 120;';
+  const q = '[out:json][timeout:18];('
+    + 'nwr["tourism"~"attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery"](around:10000,' + lat + ',' + lng + ');'
+    + 'node["amenity"~"restaurant|cafe|fast_food"](around:6000,' + lat + ',' + lng + ');'
+    + 'nwr["tourism"~"hotel|guest_house|resort|hostel|chalet|motel"](around:10000,' + lat + ',' + lng + ');'
+    + ');out center 400;';
   try {
     const res = await fetch("https://overpass-api.de/api/interpreter", {
       method: "POST",
@@ -998,18 +998,20 @@ async function fetchAutoNearby(city, useMapCenter) {
     for (const e of els) {
       const t = e.tags || {};
       const name = (t["name:ko"] || t.name || "").trim();
-      if (!name || seen.has(name)) continue;
+      const elat = (typeof e.lat === "number") ? e.lat : (e.center && e.center.lat);
+      const elng = (typeof e.lon === "number") ? e.lon : (e.center && e.center.lon);
+      if (!name || seen.has(name) || typeof elat !== "number" || typeof elng !== "number") continue;
       let cat = null, sub = "";
-      if (["attraction", "museum", "viewpoint", "theme_park", "zoo", "aquarium"].includes(t.tourism)) {
+      if (["attraction", "museum", "viewpoint", "theme_park", "zoo", "aquarium", "gallery"].includes(t.tourism)) {
         cat = "visit"; sub = "주변 명소";
-      } else if (t.amenity === "restaurant") {
+      } else if (t.amenity === "restaurant" || t.amenity === "fast_food") {
         cat = "market"; sub = "주변 음식점";
       } else if (t.amenity === "cafe") {
         cat = "market"; sub = "주변 카페";
-      } else if (["hotel", "guest_house", "resort", "hostel", "chalet"].includes(t.tourism)) {
+      } else if (["hotel", "guest_house", "resort", "hostel", "chalet", "motel"].includes(t.tourism)) {
         cat = "airbnb"; sub = t.tourism === "hotel" ? "주변 호텔" : "주변 숙소·펜션";
       }
-      if (!cat || counts[cat] >= 8) continue;
+      if (!cat || counts[cat] >= 25) continue;
       counts[cat]++;
       seen.add(name);
       const prefix = cat === "visit" ? "명" : (cat === "market" ? "식" : "숙");
@@ -1019,8 +1021,8 @@ async function fetchAutoNearby(city, useMapCenter) {
         cat,
         area: city.label + " · " + sub,
         name,
-        lat: e.lat,
-        lng: e.lon,
+        lat: elat,
+        lng: elng,
         desc: city.label + " 주변에서 자동으로 불러온 " + sub + "이야. [+ 경로에 담기]를 눌러 내 코스에 추가해 봐!"
       });
     }
@@ -1163,7 +1165,7 @@ function renderOsmMap() {
     if (fp && typeof fp.lat === "number") {
       const rIdx = routeIds.indexOf(fp.id);
       const inRoute = rIdx >= 0;
-      const size = 58;
+      const size = 42;
       const text = inRoute ? String(rIdx + 1) : fp.label;
       const icon = L.divIcon({
         className: "",
@@ -1194,7 +1196,7 @@ function renderOsmMap() {
     const inRoute = rIdx >= 0;
     if (!matchesFilter(p) && !inRoute) return;
     const isSel = selectedId === p.id;
-    const size = inRoute ? 54 : 46;
+    const size = inRoute ? 38 : 32;
     const text = inRoute ? String(rIdx + 1) : p.label;
     const icon = L.divIcon({
       className: "",
