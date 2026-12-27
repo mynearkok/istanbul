@@ -884,7 +884,7 @@ function renderDetail() {
 
   box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">' + escapeHtml(p.label) + ' · ' + CAT_LABEL[p.cat] + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
-    + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · 내 경로 " + (rIdx + 1) + "번째" : "") + '</div>'
+    + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
     + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
     + '<div class="detail-btns">'
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
