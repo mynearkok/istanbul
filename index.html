@@ -582,6 +582,7 @@
       <button type="button" class="ts-chip" data-trans="기차·KTX">🚆 기차·KTX</button>
     </div>
     <input type="text" id="tsStartInput" class="ts-input" style="margin-top:8px;" placeholder="하차/출발 지점 (예: 시모노세키항, 타오위안공항, 부산역)" maxlength="35" autocomplete="off">
+    <div class="ts-chips" id="tsGatewayChips" style="display:none;margin-top:6px;"></div>
 
     <span class="ts-label">3. 뭐 하고 싶어? (여러 개 선택 가능)</span>
     <div class="ts-chips" id="tsVibeChips">
@@ -2140,36 +2141,104 @@ function renderTripBriefBar() {
   renderTripBriefBar();
 
 const AUTO_GATEWAY = {
-  "시모노세키": { "배·페리": "시모노세키항", "기차·KTX": "시모노세키역", "비행기": "기타큐슈공항", "대중교통": "시모노세키역" },
-  "대만": { "비행기": "타오위안국제공항", "기차·KTX": "타이베이 메인역", "대중교통": "타이베이 메인역", "배·페리": "지룽항" },
-  "오사카": { "비행기": "간사이국제공항", "기차·KTX": "신오사카역", "대중교통": "난바역", "배·페리": "오사카항 국제페리터미널" },
-  "제주": { "비행기": "제주국제공항", "배·페리": "제주항 연안여객터미널", "대중교통": "제주시외버스터미널" },
-  "부산": { "기차·KTX": "부산역", "비행기": "김해국제공항", "배·페리": "부산항 국제여객터미널", "대중교통": "부산종합버스터미널" },
-  "이스탄불": { "비행기": "이스탄불 공항", "배·페리": "카라쾨이 선착장", "기차·KTX": "시르케지역", "대중교통": "탁심 광장" },
-  "도쿄": { "비행기": "나리타국제공항", "기차·KTX": "도쿄역", "대중교통": "신주쿠역" },
-  "후쿠오카": { "비행기": "후쿠오카공항", "배·페리": "하카타항 국제터미널", "기차·KTX": "하카타역" }
+  "시모노세키": {
+    "배·페리": ["시모노세키항 국제터미널"],
+    "기차·KTX": ["시모노세키역", "신시모노세키역"],
+    "비행기": ["기타큐슈공항", "야마구치우베공항"],
+    "대중교통": ["시모노세키역"]
+  },
+  "대만": {
+    "비행기": ["타오위안국제공항", "타이베이 송산공항"],
+    "기차·KTX": ["타이베이 메인역"],
+    "대중교통": ["타이베이 메인역"],
+    "배·페리": ["지룽항", "가오슝항"]
+  },
+  "오사카": {
+    "비행기": ["간사이국제공항", "오사카 이타미공항"],
+    "기차·KTX": ["신오사카역", "오사카역"],
+    "대중교통": ["난바역", "우메다역"],
+    "배·페리": ["오사카항 국제페리터미널"]
+  },
+  "제주": {
+    "비행기": ["제주국제공항"],
+    "배·페리": ["제주항 연안여객터미널", "성산포항"],
+    "대중교통": ["제주시외버스터미널", "서귀포시외버스터미널"]
+  },
+  "부산": {
+    "기차·KTX": ["부산역", "구포역"],
+    "비행기": ["김해국제공항"],
+    "배·페리": ["부산항 국제여객터미널", "부산항 연안여객터미널"],
+    "대중교통": ["부산종합버스터미널", "서부시외버스터미널"]
+  },
+  "서울": {
+    "비행기": ["인천국제공항", "김포국제공항"],
+    "기차·KTX": ["서울역", "용산역", "수서역"],
+    "대중교통": ["서울역", "강남 고속버스터미널"]
+  },
+  "이스탄불": {
+    "비행기": ["이스탄불 공항 (IST)", "사비하 괵첸 공항 (SAW)"],
+    "배·페리": ["카라쾨이 선착장", "에미뇌뉘 선착장"],
+    "기차·KTX": ["시르케지역", "쇠위틀뤼체슈메역"],
+    "대중교통": ["탁심 광장"]
+  },
+  "도쿄": {
+    "비행기": ["나리타국제공항", "하네다공항"],
+    "기차·KTX": ["도쿄역", "신주쿠역", "시나가와역"],
+    "대중교통": ["신주쿠역", "시부야역"]
+  },
+  "후쿠오카": {
+    "비행기": ["후쿠오카공항"],
+    "배·페리": ["하카타항 국제터미널"],
+    "기차·KTX": ["하카타역", "텐진역"]
+  }
 };
-function guessGateway(dest, trans) {
+function getGatewayOptions(dest, trans) {
   const d = (dest || "").trim();
-  if (!d || !trans || trans === "자차·렌트") return "";
+  if (!d || !trans || trans === "자차·렌트") return [];
   for (const k of Object.keys(AUTO_GATEWAY)) {
     if (d.includes(k) || k.includes(d)) {
       if (AUTO_GATEWAY[k][trans]) return AUTO_GATEWAY[k][trans];
     }
   }
-  if (trans === "비행기") return d + " 공항";
-  if (trans === "배·페리") return d + "항";
-  if (trans === "기차·KTX") return d + "역";
-  if (trans === "대중교통") return d + "역";
-  return "";
+  if (trans === "비행기") return [d + " 공항"];
+  if (trans === "배·페리") return [d + "항"];
+  if (trans === "기차·KTX") return [d + "역"];
+  if (trans === "대중교통") return [d + "역"];
+  return [];
+}
+function guessGateway(dest, trans) {
+  const opts = getGatewayOptions(dest, trans);
+  return opts.length ? opts[0] : "";
 }
 
   let userEditedStart = false;
+  const gwChipsBox = document.getElementById("tsGatewayChips");
+  function renderGatewayChips(opts, selected) {
+    if (!gwChipsBox) return;
+    if (!opts || opts.length < 2) {
+      gwChipsBox.style.display = "none";
+      gwChipsBox.innerHTML = "";
+      return;
+    }
+    gwChipsBox.style.display = "flex";
+    gwChipsBox.innerHTML = opts.map(o =>
+      '<button type="button" class="ts-chip' + (o === selected ? " active" : "") + '" data-gw="' + escapeHtml(o) + '">' + escapeHtml(o) + '</button>'
+    ).join("");
+    gwChipsBox.querySelectorAll("[data-gw]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        startInput.value = btn.dataset.gw;
+        userEditedStart = true;
+        gwChipsBox.querySelectorAll(".ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+      });
+    });
+  }
   function autoFillGateway() {
-    if (userEditedStart) return;
     const tEl = document.querySelector("#tsTransChips .ts-chip.active");
-    const gw = guessGateway(destInput.value, tEl ? tEl.dataset.trans : "");
-    startInput.value = gw;
+    const opts = getGatewayOptions(destInput.value, tEl ? tEl.dataset.trans : "");
+    if (!userEditedStart) {
+      startInput.value = opts.length ? opts[0] : "";
+    }
+    renderGatewayChips(opts, startInput.value);
   }
   startInput.addEventListener("input", () => {
     userEditedStart = startInput.value.trim().length > 0;
@@ -2249,6 +2318,8 @@ function guessGateway(dest, trans) {
     const missing = [];
     if (!destInput.value) missing.push("어디로 가는지");
     if (!foundTrans) missing.push("무얼 타고 가는지");
+    const gwOptsNow = getGatewayOptions(destInput.value, foundTrans || (document.querySelector("#tsTransChips .ts-chip.active") || {}).dataset?.trans || "");
+    if (gwOptsNow.length >= 2) missing.push("어느 공항·항구로 내릴지(" + gwOptsNow.join(" / ") + ")");
     if (!foundDays) missing.push("며칠 일정인지");
     if (!foundWho) missing.push("누구랑 가는지");
     const pickedVibes = document.querySelectorAll("#tsVibeChips .ts-chip.active").length;
