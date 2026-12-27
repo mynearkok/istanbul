@@ -301,6 +301,11 @@
     padding: 3px 9px; border-radius: 999px;
     color: #fffdf9; font-size: 11.5px; font-weight: 800; margin-bottom: 6px;
   }
+  .detail-photo {
+    width: 100%; max-height: 210px; object-fit: cover;
+    border-radius: 12px; display: block; margin-bottom: 12px;
+    border: 1px solid var(--line); background: var(--cream-2);
+  }
   .detail-title { margin: 0; font-size: 18px; font-weight: 800; }
   .detail-area { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
   .detail-desc { margin: 10px 0 12px; font-size: 14px; color: var(--ink); }
@@ -1057,6 +1062,32 @@ function renderRouteTray() {
   }
 }
 
+const photoCache = {};
+async function loadDetailPhoto(p, imgEl) {
+  const key = p.name;
+  if (photoCache[key] === "NONE") { imgEl.style.display = "none"; return; }
+  if (photoCache[key]) { imgEl.src = photoCache[key]; imgEl.style.display = "block"; return; }
+  if (p.photo) { photoCache[key] = p.photo; imgEl.src = p.photo; imgEl.style.display = "block"; return; }
+  const cleanName = p.name.replace(/\(.*?\)/g, "").replace(/[·/]/g, " ").trim();
+  const candidates = [cleanName, cleanName.split(" ")[0]];
+  for (const cand of candidates) {
+    if (!cand || cand.length < 2) continue;
+    try {
+      const r = await fetch("https://ko.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(cand));
+      if (!r.ok) continue;
+      const d = await r.json();
+      const src = (d.thumbnail && d.thumbnail.source) || (d.originalimage && d.originalimage.source);
+      if (src) {
+        photoCache[key] = src;
+        if (imgEl.dataset.pid === p.id) { imgEl.src = src; imgEl.style.display = "block"; }
+        return;
+      }
+    } catch (e) {}
+  }
+  photoCache[key] = "NONE";
+  imgEl.style.display = "none";
+}
+
 function renderDetail() {
   const box = document.getElementById("detailBox");
   const p = getPlace(selectedId) || allPlaces()[0];
@@ -1069,8 +1100,10 @@ function renderDetail() {
   const mapUrl = (typeof p.lat === "number")
     ? ("https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng)
     : ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name + " " + getCity().querySuffix));
+  const picUrl = "https://search.naver.com/search.naver?where=image&query=" + encodeURIComponent(p.name + " " + (getCity().label === "대부도·자동검색" ? "" : getCity().label));
 
-  box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
+  box.innerHTML = '<img id="detailPhoto" class="detail-photo" data-pid="' + escapeHtml(p.id) + '" alt="' + escapeHtml(p.name) + ' 대표사진" style="display:none;">'
+    + '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
     + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
@@ -1079,9 +1112,12 @@ function renderDetail() {
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
     + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
     + '<a class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글맵 보기</a>'
+    + '<a class="btn-outline" href="' + picUrl + '" target="_blank" rel="noopener">사진 더 보기</a>'
     + (p.cat === "custom" ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
     + '</div>'
     + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> ' + escapeHtml(getCity().label) + ' 숙소 · 티켓 · 투어 예약 링크 연결</div>';
+
+  loadDetailPhoto(p, document.getElementById("detailPhoto"));
 
   document.getElementById("toggleRouteBtn").addEventListener("click", () => toggleRoute(p.id));
   const delBtn = document.getElementById("deleteCustomBtn");
