@@ -1304,11 +1304,67 @@ function renderRouteTray() {
 }
 
 const photoCache = {};
+const GPHOTO_STORE = "mynearkok_gphoto_v1_";
+const GKEY_STORE = "mynearkok_gplaces_key";
+const DEFAULT_GPLACES_KEY = "AIzaSyDGeukIRyNjwe830R3WqMLUD08ThP5g-sE";
+function getGPlacesKey() {
+  try { return (window.MYNEARKOK_GOOGLE_PLACES_KEY || localStorage.getItem(GKEY_STORE) || DEFAULT_GPLACES_KEY || "").trim(); }
+  catch (e) { return (window.MYNEARKOK_GOOGLE_PLACES_KEY || DEFAULT_GPLACES_KEY || "").trim(); }
+}
+async function fetchGooglePlacePhoto(p) {
+  const apiKey = getGPlacesKey();
+  if (!apiKey) return null;
+  const cacheKey = GPHOTO_STORE + (p.name + "_" + (p.area || "")).replace(/\s+/g, "_");
+  try {
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) return cached;
+  } catch (e) {}
+  try {
+    const body = {
+      textQuery: (p.name + " " + (p.area || "")).trim(),
+      languageCode: "ko",
+      maxResultCount: 1
+    };
+    if (typeof p.lat === "number" && typeof p.lng === "number") {
+      body.locationBias = { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: 5000.0 } };
+    }
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "places.displayName,places.photos"
+      },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const photoName = d && d.places && d.places[0] && d.places[0].photos && d.places[0].photos[0] && d.places[0].photos[0].name;
+    if (!photoName) return null;
+    const mr = await fetch("https://places.googleapis.com/v1/" + photoName + "/media?maxWidthPx=800&skipHttpRedirect=true&key=" + encodeURIComponent(apiKey));
+    if (!mr.ok) return null;
+    const md = await mr.json();
+    const uri = md && md.photoUri;
+    if (uri) {
+      try { localStorage.setItem(cacheKey, uri); } catch (e) {}
+      return uri;
+    }
+  } catch (e) {}
+  return null;
+}
 async function loadDetailPhoto(p, imgEl) {
   const key = p.name;
   if (photoCache[key] === "NONE") { imgEl.style.display = "none"; return; }
   if (photoCache[key]) { imgEl.src = photoCache[key]; imgEl.style.display = "block"; return; }
   if (p.photo) { photoCache[key] = p.photo; imgEl.src = p.photo; imgEl.style.display = "block"; return; }
+
+  const gUri = await fetchGooglePlacePhoto(p);
+  if (gUri) {
+    photoCache[key] = gUri;
+    if (imgEl.dataset.pid === p.id) { imgEl.src = gUri; imgEl.style.display = "block"; }
+    return;
+  }
+
   const cleanName = p.name.replace(/\(.*?\)/g, "").replace(/[·/]/g, " ").trim();
   const candidates = [cleanName, cleanName.split(" ")[0]];
   for (const cand of candidates) {
@@ -1318,7 +1374,7 @@ async function loadDetailPhoto(p, imgEl) {
       if (!r.ok) continue;
       const d = await r.json();
       const src = (d.thumbnail && d.thumbnail.source) || (d.originalimage && d.originalimage.source);
-      if (src && !/\.svg(\?|$)/i.test(src) && !/(location|locator|flag|coat_of_arms|map|diagram)/i.test(src) && !/\.png(\?|$)/i.test(src)) {
+      if (src && !/\.svg(\?|$)/i.test(src) && !/(location|locator|flag|coat_of_arms|map|diagram|sleigh)/i.test(src) && !/\.png(\?|$)/i.test(src)) {
         photoCache[key] = src;
         if (imgEl.dataset.pid === p.id) { imgEl.src = src; imgEl.style.display = "block"; }
         return;
