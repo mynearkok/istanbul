@@ -3,17 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MyNear콕 — 내 손그림 여행 지도</title>
-<meta name="description" content="귀여운 손그림 지도에서 직접 경로를 담고, 서울·이스탄불·나만의 도시 지도를 만들어 구글맵 길찾기까지 연결하는 MyNear콕">
-<meta property="og:title" content="MyNear콕 — 내 손그림 여행 지도">
-<meta property="og:description" content="이스탄불부터 서울까지! 나만의 손그림 여행 코스를 만들고 친구와 공유해요">
-<meta property="og:image" content="map-seoul.png">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#faf6ef">
+<title>MyNear콕 — 내 여행 지도</title>
+<meta name="description" content="이스탄불·서울·제주·오사카·신주쿠 손그림 지도와 전 세계 실제 지도(OpenStreetMap)에서 나만의 여행 경로를 만들고 공유하는 MyNear콕">
+<meta property="og:title" content="MyNear콕 — 내 여행 지도">
+<meta property="og:description" content="귀여운 손그림 지도(이스탄불·서울·제주·오사카·신주쿠) + 나머지 도시는 실제 지도 자동 지원!">
+<meta property="og:image" content="https://mynearkok.github.io/istanbul/map-jeju.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <style>
   :root {
+    color-scheme: light;
     --bg: #faf6ef;
     --surface: #fffdf9;
     --surface-soft: #f3ece0;
@@ -33,8 +37,8 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0;
-    background: var(--bg);
-    color: var(--ink);
+    background: var(--bg) !important;
+    color: var(--ink) !important;
     font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
     line-height: 1.45;
   }
@@ -46,9 +50,8 @@
     margin-bottom: 10px;
   }
   .brand h1 {
-    margin: 0;
-    font-family: "Jua", "Pretendard", sans-serif;
-    font-size: 24px; font-weight: 400; letter-spacing: -0.01em;
+    margin: 0; font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 24px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink);
   }
   .brand p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
   .badge-pill {
@@ -57,7 +60,7 @@
     font-size: 12.5px; font-weight: 700; color: var(--coral-dark);
   }
 
-  /* City Switcher + Create My Map */
+  /* City switcher */
   .city-bar {
     display: flex; align-items: center; gap: 7px;
     overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px;
@@ -77,25 +80,20 @@
   .city-tab.create-btn {
     background: #f5effb; border-color: #c9b3e6; color: #5b3d85;
   }
-  .city-tab.create-btn.active {
-    background: var(--purple); border-color: var(--purple); color: #fffdf9;
-  }
 
+  /* Creator drawer */
   .creator-drawer {
-    display: none;
-    margin-bottom: 12px; padding: 14px;
+    display: none; margin-bottom: 12px; padding: 14px;
     border-radius: var(--radius);
-    background: #fbf8fe; border: 1.5px solid #d5c3eb;
-    box-shadow: var(--shadow);
+    background: #fbf8fe; border: 1.5px solid #d5c3eb; box-shadow: var(--shadow);
   }
   .creator-drawer.open { display: block; }
   .creator-drawer h3 {
-    margin: 0 0 4px;
-    font-family: "Jua", "Pretendard", sans-serif;
+    margin: 0 0 4px; font-family: "Jua", "Pretendard", sans-serif;
     font-size: 18px; font-weight: 400; color: #4a2f70;
   }
   .creator-sub { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); }
-  .creator-row { display: flex; gap: 6px; margin-bottom: 9px; }
+  .creator-row { display: flex; gap: 6px; }
   .creator-input {
     flex: 1; min-width: 0; min-height: 44px; padding: 9px 12px;
     border-radius: 10px; border: 1.5px solid #d5c3eb;
@@ -107,18 +105,10 @@
     background: var(--purple); color: #fffdf9;
     font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
   }
-  .skin-picks { display: flex; flex-wrap: wrap; gap: 6px; }
-  .skin-chip {
-    min-height: 34px; padding: 5px 11px; border-radius: 999px;
-    border: 1.5px solid #d5c3eb; background: #fff; color: #4a2f70;
-    font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
-  }
-  .skin-chip.active { background: #4a2f70; border-color: #4a2f70; color: #fff; }
-  .creator-note {
-    margin: 8px 0 0; font-size: 11.5px; color: #6e5a8a;
-  }
+  .creator-go:disabled { opacity: 0.6; cursor: wait; }
+  .creator-note { margin: 7px 0 0; min-height: 16px; font-size: 12px; color: #5b3d85; }
 
-  /* Filter chips */
+  /* Filters */
   .filters {
     display: flex; gap: 7px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
     scrollbar-width: none;
@@ -131,9 +121,7 @@
     font-family: inherit; font-size: 12.5px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
   }
-  .chip.active {
-    background: var(--coral); border-color: var(--coral); color: #fffdf9;
-  }
+  .chip.active { background: var(--coral); border-color: var(--coral); color: #fffdf9; }
 
   /* Layout */
   .main-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
@@ -145,72 +133,79 @@
     background: var(--surface); border: 1.5px solid var(--line);
     border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow);
   }
-  .map-stage {
-    position: relative; width: 100%; border-radius: 13px; overflow: hidden;
-    background: #efe6d5; user-select: none; min-height: 220px;
+  .map-wrap {
+    position: relative; width: 100%;
+    border-radius: 13px; overflow: hidden; border: 1px solid var(--line);
+    background: #efe6d6;
   }
-  .map-stage img { display: block; width: 100%; height: auto; pointer-events: none; }
-  .blank-canvas {
-    width: 100%; aspect-ratio: 16 / 10;
-    background:
-      radial-gradient(circle at 20% 30%, rgba(169, 214, 189, 0.35) 0 18%, transparent 19%),
-      radial-gradient(circle at 75% 65%, rgba(167, 206, 232, 0.38) 0 22%, transparent 23%),
-      repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(160,140,115,0.12) 28px),
-      repeating-linear-gradient(90deg, transparent, transparent 27px, rgba(160,140,115,0.12) 28px),
-      #f8f2e6;
-    display: flex; align-items: center; justify-content: center;
-    padding: 20px; text-align: center;
-  }
-  .blank-label {
-    padding: 12px 18px; border-radius: 16px;
-    background: rgba(255,253,249,0.88); border: 1.5px dashed #c8b69b;
-    font-family: "Jua", "Pretendard", sans-serif; color: var(--muted);
-    font-size: 17px; pointer-events: none;
-  }
-  .route-svg {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    pointer-events: none; z-index: 2;
-  }
-  .map-stage.picking {
-    cursor: crosshair; outline: 3px solid var(--purple); outline-offset: 2px;
-  }
+  .map-wrap.picking { outline: 3px solid var(--purple); outline-offset: 2px; cursor: crosshair; }
   .pick-banner {
     display: none; position: absolute; left: 50%; top: 10px;
-    transform: translateX(-50%); z-index: 20;
-    padding: 6px 12px; border-radius: 999px;
+    transform: translateX(-50%); z-index: 600;
+    padding: 6px 13px; border-radius: 999px;
     background: var(--purple); color: #fffdf9;
     font-size: 12.5px; font-weight: 700; white-space: nowrap;
     box-shadow: 0 4px 12px rgba(45, 34, 24, 0.25); pointer-events: none;
   }
-  .map-stage.picking .pick-banner { display: block; }
+  .map-wrap.picking .pick-banner { display: block; }
+
+  /* Hand-drawn illustration stage */
+  #illustStage { position: relative; width: 100%; }
+  #illustStage img { display: block; width: 100%; height: auto; user-select: none; }
+  #routeSvg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 2;
+  }
+  #pinsLayer { position: absolute; inset: 0; z-index: 3; }
 
   .pin {
     position: absolute; transform: translate(-50%, -50%);
     min-width: 24px; height: 24px; padding: 0 5px;
     border-radius: 999px; border: 2px solid #fffdf9;
-    color: #fffdf9; font-size: 11px; font-weight: 800; line-height: 1;
+    color: #fffdf9; font-family: inherit;
+    font-size: 11px; font-weight: 800; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; box-shadow: 0 3px 8px rgba(45, 34, 24, 0.28);
-    z-index: 4; transition: transform 0.14s ease, box-shadow 0.14s ease;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(45, 34, 24, 0.28);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
   }
-  .pin:active { transform: translate(-50%, -50%) scale(0.92); }
   .pin.cat-visit { background: var(--coral); }
   .pin.cat-market { background: var(--amber); }
   .pin.cat-exp { background: var(--blue); }
   .pin.cat-airbnb { background: var(--rose); }
   .pin.cat-near { background: var(--sage); }
   .pin.cat-custom { background: var(--purple); }
-  .pin.in-route {
-    min-width: 28px; height: 28px; font-size: 12px;
-    box-shadow: 0 0 0 3px #ffd166, 0 4px 10px rgba(45, 34, 24, 0.34);
-    z-index: 6;
-  }
   .pin.selected {
     transform: translate(-50%, -50%) scale(1.24);
-    box-shadow: 0 0 0 3px #2c2620, 0 6px 14px rgba(45, 34, 24, 0.38);
-    z-index: 9;
+    z-index: 30;
+    box-shadow: 0 0 0 3px #2c2620, 0 6px 14px rgba(45, 34, 24, 0.36);
   }
-  .pin.hidden { display: none; }
+  .pin.in-route {
+    min-width: 28px; height: 28px; font-size: 12.5px; z-index: 20;
+    box-shadow: 0 0 0 3px #ffd166, 0 4px 10px rgba(45, 34, 24, 0.38);
+  }
+  .pin.hidden { opacity: 0.15; pointer-events: none; }
+
+  /* Real OpenStreetMap stage */
+  #osmStage { display: none; width: 100%; height: 390px; }
+  @media (min-width: 780px) { #osmStage { height: 470px; } }
+  #realMap { width: 100%; height: 100%; z-index: 1; }
+  #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
+  .kok-pin {
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 999px; border: 2px solid #fffdf9;
+    color: #fffdf9; font-family: "Pretendard", sans-serif;
+    font-size: 11px; font-weight: 800; line-height: 1;
+    box-shadow: 0 3px 8px rgba(45, 34, 24, 0.30);
+  }
+  .kok-pin.in-route {
+    box-shadow: 0 0 0 3px #ffd166, 0 4px 10px rgba(45, 34, 24, 0.38);
+    font-size: 12.5px;
+  }
+  .kok-pin.selected {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 3px #2c2620, 0 6px 14px rgba(45, 34, 24, 0.42);
+  }
 
   .legend {
     display: flex; flex-wrap: wrap; gap: 8px 12px;
@@ -225,8 +220,7 @@
     border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow);
   }
   .panel h2 {
-    margin: 0 0 4px;
-    font-family: "Jua", "Pretendard", sans-serif;
+    margin: 0 0 4px; font-family: "Jua", "Pretendard", sans-serif;
     font-size: 19px; font-weight: 400;
   }
   .panel-sub { margin: 0 0 11px; font-size: 12.5px; color: var(--muted); }
@@ -250,6 +244,7 @@
     background: var(--purple); color: #fffdf9;
     font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
   }
+  .custom-submit:disabled { opacity: 0.6; cursor: wait; }
   .custom-hint {
     display: flex; align-items: center; justify-content: space-between;
     gap: 8px; margin-top: 7px; font-size: 12px; color: var(--muted);
@@ -272,7 +267,7 @@
   .preset-btn.clear { color: #9c3d2a; background: #fdf1ee; border-color: #f2cdc5; }
 
   .route-empty {
-    padding: 18px 12px; border-radius: 12px;
+    padding: 16px 12px; border-radius: 12px;
     background: var(--surface-soft); color: var(--muted);
     font-size: 13px; text-align: center;
   }
@@ -405,27 +400,22 @@
   <header>
     <div class="brand">
       <h1 id="pageTitle">MyNear콕 이스탄불 지도</h1>
-      <p id="pageSub">귀여운 손그림 지도에서 나만의 여행 경로 만들기</p>
+      <p id="pageSub">귀여운 손그림 지도 5곳 + 나머지 도시는 실제 지도(OSM) 자동 지원!</p>
     </div>
-    <span class="badge-pill" id="routeCountBadge">경로 0곳</span>
+    <span class="badge-pill" id="routeCountBadge">이스탄불 · 0곳</span>
   </header>
 
   <nav class="city-bar" id="cityBar" aria-label="여행 도시 선택"></nav>
 
   <section class="creator-drawer" id="creatorDrawer">
     <h3>내 여행 지도 만들기</h3>
-    <p class="creator-sub">가고 싶은 도시 이름을 적으면 나만의 손그림 여행 지도 칸이 바로 만들어져!</p>
+    <p class="creator-sub">가고 싶은 도시 이름을 적으면 실제 지도(OpenStreetMap)가 바로 그 위치로 열려!</p>
     <form id="creatorForm">
       <div class="creator-row">
-        <input type="text" id="newCityName" class="creator-input" placeholder="예: 제주도, 오사카, 부산, 강릉" maxlength="20" autocomplete="off">
-        <button type="submit" class="creator-go">내 지도 만들기</button>
+        <input type="text" id="newCityName" class="creator-input" placeholder="예: 부산, 도쿄, 교토, 파리, 방콕, 시모노세키" maxlength="25" autocomplete="off">
+        <button type="submit" class="creator-go" id="creatorGoBtn">지도 열기</button>
       </div>
-      <div class="skin-picks" id="skinPicks">
-        <button type="button" class="skin-chip active" data-skin="blank">크림 백지 지도 (무료)</button>
-        <button type="button" class="skin-chip" data-skin="seoul">서울 손그림 미리보기</button>
-        <button type="button" class="skin-chip" data-skin="istanbul">이스탄불 손그림 미리보기</button>
-      </div>
-      <p class="creator-note">향후 정식 버전에서는 원하는 도시의 맞춤 손그림 스킨 생성 · 사진 GPS 자동 핀 배치 · 고화질 저장을 지원해.</p>
+      <p class="creator-note" id="creatorNote"></p>
     </form>
   </section>
 
@@ -442,10 +432,16 @@
 
   <div class="main-grid">
     <section class="map-card">
-      <div class="map-stage" id="mapStage">
+      <div class="map-wrap" id="mapWrap">
         <div class="pick-banner">지도에서 놓을 자리를 콕 찍어 봐!</div>
-        <div id="mapMedia"></div>
-        <svg class="route-svg" id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <div id="illustStage">
+          <img id="cityMapImg" src="map.png" alt="손그림 여행 지도">
+          <svg id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+          <div id="pinsLayer"></div>
+        </div>
+        <div id="osmStage">
+          <div id="realMap"></div>
+        </div>
       </div>
       <div class="legend">
         <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
@@ -459,15 +455,15 @@
 
     <aside class="panel">
       <h2>내 경로 만들기</h2>
-      <p class="panel-sub">장소 이름을 직접 적거나, 핀을 눌러 담아 봐.</p>
+      <p class="panel-sub">핀을 눌러 담거나, 없는 장소는 직접 적어 넣어 봐!</p>
 
       <form class="custom-add" id="customAddForm">
         <div class="custom-row">
-          <input type="text" id="customPlaceInput" class="custom-input" placeholder="직접 입력 (예: 호텔명, 카페)" maxlength="40" autocomplete="off">
-          <button type="submit" class="custom-submit">+ 추가</button>
+          <input type="text" id="customPlaceInput" class="custom-input" placeholder="직접 입력 (예: 호텔명, 카페, 맛집)" maxlength="40" autocomplete="off">
+          <button type="submit" class="custom-submit" id="customSubmitBtn">+ 추가</button>
         </div>
         <div class="custom-hint">
-          <span id="pickCoordText">핀 위치: 지도 가운데 (자동)</span>
+          <span id="pickCoordText">지도에서 찍으면 원하는 자리에 꽂혀!</span>
           <button type="button" class="pick-btn" id="pickMapBtn">지도에서 찍기</button>
         </div>
       </form>
@@ -480,7 +476,7 @@
       </a>
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
-      <p class="cost-note">각자 브라우저에 자동 저장 · 외부 구글맵 링크라 API 요금 0원</p>
+      <p class="cost-note">손그림 5곳 + 나머지 도시 실제 지도(OSM) · API 요금 0원</p>
     </aside>
   </div>
 
@@ -499,71 +495,66 @@
         선택한 도시의 호텔 · 체험 예약 링크 자동 연결
       </div>
       <div class="money-slot">
-        <strong>클룩 티켓 · 손그림 테마 유료화 자리</strong>
-        패스트트랙 티켓 연결 · 맞춤 도시 손그림 지도 스킨 판매
+        <strong>클룩 티켓 · 유료 테마 자리</strong>
+        패스트트랙 티켓 연결 · 여행 후 사진 GPS 자동 핀 배치
       </div>
     </div>
   </section>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>
+const KNOWN_COORDS = {
+  "제주": [33.4996, 126.5312, 10],
+  "제주도": [33.3617, 126.5292, 10],
+  "서귀포": [33.2541, 126.5601, 12],
+  "신주쿠": [35.6938, 139.7034, 14],
+  "오사카": [34.6937, 135.5023, 12],
+  "도쿄": [35.6762, 139.6503, 12],
+  "교토": [35.0116, 135.7681, 12],
+  "후쿠오카": [33.5902, 130.4017, 12],
+  "시모노세키": [33.9578, 130.9415, 13],
+  "부산": [35.1796, 129.0756, 12],
+  "강릉": [37.7519, 128.8761, 12],
+  "경주": [35.8562, 129.2247, 12],
+  "서울": [37.5665, 126.9780, 12],
+  "이스탄불": [41.0151, 28.9795, 13],
+  "파리": [48.8566, 2.3522, 12],
+  "방콕": [13.7563, 100.5018, 12]
+};
+
 const BUILTIN_CITIES = {
   istanbul: {
-    id: "istanbul",
-    label: "이스탄불",
+    id: "istanbul", mode: "illust", label: "이스탄불",
     title: "MyNear콕 이스탄불 지도",
-    sub: "귀여운 손그림 지도에서 직접 짜는 경로 만들기",
-    mapSrc: "map.png",
-    querySuffix: "Istanbul",
-    defaultRoute: ["6", "5", "9", "19"],
+    sub: "귀여운 손그림 지도 · 이스탄불 대표 12곳",
+    img: "map.png", querySuffix: "Istanbul",
+    defaultRoute: ["i1", "i2", "i4", "i8"],
     presets: [
-      { key: "classic", label: "하루 핵심", ids: ["3", "E", "18", "19", "6", "5"] },
-      { key: "oldtown", label: "구시가지·시장", ids: ["6", "8", "5", "9", "B", "19"] },
-      { key: "night", label: "야경·먹거리", ids: ["E", "18", "19", "21", "22", "26"] }
+      { key: "classic", label: "하루 핵심", ids: ["i10", "i9", "i8", "i1", "i2"] },
+      { key: "oldtown", label: "구시가지·시장", ids: ["i1", "i3", "i2", "i4", "i5", "i8"] },
+      { key: "night", label: "야경·먹거리", ids: ["i9", "i7", "i8", "i1", "i12"] }
     ],
     places: [
-  { id: "1", label: "1", cat: "visit", area: "숙소 · 파티흐", name: "숙소 조식 · 테라스", x: 26, y: 78, q: "Sultanahmet Terrace Hotel Istanbul", desc: "하루를 시작하던 숙소 테라스. 조식 먹으면서 이스탄불 풍경을 내려다보는 자리야." },
-  { id: "2", label: "2", cat: "exp", area: "신시가지 · 탁심", name: "탁심 광장 비둘기", x: 51, y: 26, q: "Taksim Square Istanbul", desc: "이스탄불 신시가지의 중심 광장. 공화국 기념탑 주변으로 비둘기가 몰려드는 곳이야." },
-  { id: "3", label: "3", cat: "exp", area: "신시가지 · 이스티클랄", name: "빨간 트램 · 이스티클랄 거리", x: 49, y: 31.5, q: "Istiklal Street Istanbul", desc: "탁심에서 튀넬까지 1.4km 보행자 거리 한가운데를 달리는 노스탤지어 트램. '이스탄불의 명동'이라 불려." },
-  { id: "4", label: "4", cat: "exp", area: "구시가지 골목", name: "길고양이", x: 13.5, y: 49.5, q: "Fatih Istanbul", desc: "이스탄불은 길고양이의 도시. 거리 곳곳에 사료와 물그릇이 놓여 있고 사람들이 챙겨줘." },
-  { id: "5", label: "5", cat: "visit", area: "술탄아흐메트", name: "블루모스크 (술탄 아흐메트 모스크)", x: 38.5, y: 74, q: "Blue Mosque Istanbul", desc: "1616년 완공된 오스만 건축의 걸작. 여섯 개 첨탑과 내부 푸른 이즈니크 타일이 유명하고 아야소피아 바로 맞은편이야." },
-  { id: "6", label: "6", cat: "visit", area: "술탄아흐메트", name: "아야소피아 외부", x: 30, y: 66.5, q: "Hagia Sophia Istanbul", desc: "537년 동로마 대성당으로 지어져 모스크·박물관을 거쳐 다시 모스크가 된 건물. 거대한 돔과 첨탑이 압권이야." },
-  { id: "7", label: "7", cat: "visit", area: "술탄아흐메트", name: "아야소피아 내부", x: 33.5, y: 64.5, q: "Hagia Sophia Grand Mosque Istanbul", desc: "기독교 모자이크와 이슬람 서예가 한 공간에 공존하는 내부. 돔 아래로 빛이 쏟아지는 장면이 인상적이야." },
-  { id: "8", label: "8", cat: "visit", area: "술탄아흐메트", name: "지하저수지 메두사 머리", x: 25, y: 69, q: "Basilica Cistern Istanbul", desc: "6세기 비잔틴 시대 지하 물 저장고 '예레바탄 사라이'. 기둥 336개 맨 안쪽 메두사 머리 조각이 하이라이트야." },
-  { id: "9", label: "9", cat: "market", area: "베야지트", name: "그랜드바자르 시장 골목", x: 15.5, y: 58.5, q: "Grand Bazaar Istanbul", desc: "1461년 문을 연 세계 최대 실내 시장 중 하나. 4,000개가 넘는 상점이 아치형 통로에 이어져 있어. 일요일은 휴무야." },
-  { id: "10", label: "10", cat: "market", area: "베야지트", name: "향신료 가게", x: 19, y: 56.5, q: "Grand Bazaar Spice Shop Istanbul", desc: "색색의 향신료를 산처럼 쌓아 파는 가게들. 사프란·수막·건고추 가루 냄새가 골목에 가득해." },
-  { id: "11", label: "11", cat: "market", area: "베야지트", name: "과자 · 디저트 가게", x: 21.5, y: 59, q: "Grand Bazaar Baklava Istanbul", desc: "바클라바와 로쿰을 산처럼 쌓아 파는 디저트 가게. 시식 권유가 끊이지 않아." },
-  { id: "12", label: "12", cat: "market", area: "베야지트", name: "그릇 · 도자기 가게", x: 13.5, y: 62, q: "Grand Bazaar Ceramics Istanbul", desc: "이즈니크 타일 무늬 접시와 그릇이 벽면을 가득 채운 가게. 깨질까 봐 망설여지는 기념품 1순위야." },
-  { id: "13", label: "13", cat: "market", area: "베야지트", name: "조명 가게", x: 17.5, y: 62.5, q: "Grand Bazaar Mosaic Lamp Istanbul", desc: "모자이크 유리 램프가 천장 가득 매달린 가게. 그랜드바자르에서 사진이 제일 잘 나오는 곳 중 하나야." },
-  { id: "14", label: "14", cat: "market", area: "베야지트", name: "터키쉬 딜라이트", x: 20, y: 62, q: "Grand Bazaar Turkish Delight Istanbul", desc: "로쿰이라 불리는 쫀득한 터키 전통 과자. 장미·피스타치오·석류 맛이 대표적이야." },
-  { id: "15", label: "15", cat: "visit", area: "베야지트", name: "시장 돔 지붕", x: 17, y: 55.5, q: "Grand Bazaar Roof Istanbul", desc: "위에서 보면 작은 돔 지붕이 촘촘히 이어진 모습. 손그림 지도에서도 돔이 모인 건물이 바로 여기야." },
-  { id: "16", label: "16", cat: "exp", area: "베야지트", name: "시장 눈탱이 체험", x: 14, y: 65, q: "Grand Bazaar Istanbul", desc: "그랜드바자르는 흥정이 기본인 시장. 처음 부르는 가격은 관광객 가격이라 꼭 흥정해야 해." },
-  { id: "17", label: "17", cat: "exp", area: "금각만", name: "귀가길 버스", x: 27, y: 51, q: "Eminonu Bus Stop Istanbul", desc: "구시가지와 신시가지를 잇는 다리 위를 버스로 건너는 길. 차창으로 금각만과 항구가 보여." },
-  { id: "18", label: "18", cat: "exp", area: "금각만", name: "갈라타다리 낚시꾼", x: 34, y: 52.5, q: "Galata Bridge Istanbul", desc: "다리 위 난간에 낚시꾼이 줄지어 서서 금각만으로 낚싯줄을 드리우는 이스탄불 대표 풍경이야." },
-  { id: "19", label: "19", cat: "exp", area: "에미뇌뉘 선착장", name: "고등어케밥 먹기", x: 32.5, y: 58, q: "Eminonu Balik Ekmek Istanbul", desc: "구운 고등어를 바게트 빵에 양파·채소와 끼워 먹는 길거리 음식 '발륵 에크멕'. 에미뇌뉘 선착장이 명소야." },
-  { id: "20", label: "20", cat: "market", area: "금각만", name: "다리 아래 식당가", x: 36.5, y: 54.5, q: "Galata Bridge Restaurants Istanbul", desc: "다리 아래층 해산물 식당가. 물 위에서 먹는 기분이지만 호객이 세고 가격은 비싼 편이야." },
-  { id: "21", label: "21", cat: "visit", area: "금각만", name: "항구 터키 깃발과 배", x: 46, y: 52.5, q: "Eminonu Ferry Terminal Istanbul", desc: "에미뇌뉘·카라쿄이 항구에 페리와 유람선이 오가고 배마다 터키 깃발이 펄럭여." },
-  { id: "22", label: "22", cat: "exp", area: "술탄아흐메트", name: "아야소피아 야경", x: 35, y: 69, q: "Hagia Sophia Square Night Istanbul", desc: "해가 지면 조명을 받은 돔과 첨탑이 밤하늘에 떠올라. 낮이랑 완전히 다른 얼굴이야." },
-  { id: "23", label: "23", cat: "visit", area: "숙소 · 파티흐", name: "숙소 앞 호텔 거리", x: 22, y: 74.5, q: "Fatih Hotel Street Istanbul", desc: "숙소로 돌아오는 길 호텔 앞 거리 풍경. 여행의 하루가 시작되고 끝나는 자리야." },
-  { id: "24", label: "24", cat: "airbnb", area: "파티흐 (Airbnb)", name: "부티크 호텔 (에어비앤비 숙소)", x: 31, y: 77, q: "Fatih Boutique Hotel Istanbul", desc: "에어비앤비로 잡은 파티흐 부티크 호텔. 기록 평점 ★4.29. 구시가지랑 가까워 베이스캠프였어." },
-  { id: "25", label: "25", cat: "airbnb", area: "파티흐 (Airbnb)", name: "세그웨이 아침 산책", x: 43, y: 69.5, q: "Sultanahmet Square Istanbul", desc: "에어비앤비 체험으로 한 세그웨이 아침 산책. 기록 평점 ★4.97. 넓은 구시가지를 편하게 둘러보는 체험이야." },
-  { id: "26", label: "26", cat: "airbnb", area: "카디쾨이 · 아시아", name: "메제 요리 워크숍", x: 83, y: 67, q: "Kadikoy Istanbul", desc: "보스포루스 건너 아시아 쪽 카디쾨이에서 한 터키 음식 만들기 체험. 기록 평점 ★4.79." },
-  { id: "27", label: "27", cat: "airbnb", area: "파티흐 (Airbnb)", name: "맞춤 프라이빗 투어", x: 46, y: 62.5, q: "Topkapi Palace Istanbul", desc: "원하는 곳 위주로 가이드와 둘러보는 프라이빗 투어. 기록 평점 ★4.97." },
-  { id: "A", label: "A", cat: "near", area: "신시가지 (근처)", name: "이스티클랄 거리 상가", x: 43.5, y: 34, q: "Istiklal Caddesi Shops Istanbul", desc: "트램이 지나는 거리 양쪽으로 옷·디저트·서점·카페가 이어지는 최대 쇼핑 거리야." },
-  { id: "B", label: "B", cat: "near", area: "베야지트 (근처)", name: "이집션 바자르 (향신료시장)", x: 28, y: 58.5, q: "Egyptian Bazaar Istanbul", desc: "그랜드바자르보다 작고 식품 위주라 로쿰·향신료·차 사기 좋아. 정찰제로 유명한 31번집이 여기 있어." },
-  { id: "C", label: "C", cat: "near", area: "베야지트 (근처)", name: "그랜드바자르 주변 상가 골목", x: 11.5, y: 60.5, q: "Mahmutpasa Bazaar Istanbul", desc: "현지인 상대 가게가 많아 시장 안보다 가격이 착한 편인 주변 상가 골목들이야." },
-  { id: "D", label: "D", cat: "near", area: "에미뇌뉘 (근처)", name: "에미뇌뉘 선착장 상가", x: 35.5, y: 58.5, q: "Eminonu Pier Istanbul", desc: "선착장 주변으로 고등어케밥 배·기념품 가게·환전소가 모인 항구 상가야." },
-  { id: "E", label: "E", cat: "near", area: "금각만 북쪽 (근처)", name: "카라쿄이 상가 · 카페 거리", x: 39, y: 41.5, q: "Galata Tower Karakoy Istanbul", desc: "갈라타타워·카라쿄이 쪽 카페와 디저트 가게 거리. 에민 아저씨 고등어케밥도 이 근처야." },
-  { id: "F", label: "F", cat: "near", area: "술탄아흐메트 (근처)", name: "술탄아흐메트 기념품 상가", x: 34.5, y: 71, q: "Sultanahmet Souvenir Shop Istanbul", desc: "블루모스크와 아야소피아 사이 거리 양쪽 기념품·카펫·도자기 상가들이야." }
-]
+      { id: "i1", label: "1", cat: "visit", area: "술탄아흐메트", name: "아야소피아", x: 56, y: 58, desc: "537년 동로마 대성당으로 지어진 거대한 돔과 첨탑의 대표 명소야." },
+      { id: "i2", label: "2", cat: "visit", area: "술탄아흐메트", name: "블루모스크", x: 51, y: 69, desc: "여섯 개 첨탑과 푸른 이즈니크 타일이 유명한 오스만 건축 걸작이야." },
+      { id: "i3", label: "3", cat: "visit", area: "술탄아흐메트", name: "지하저수지 (예레바탄)", x: 46, y: 60, desc: "6세기 비잔틴 지하 물 저장고. 메두사 머리 조각이 하이라이트야." },
+      { id: "i4", label: "4", cat: "market", area: "베야지트", name: "그랜드바자르", x: 32, y: 62, desc: "1461년 문을 연 세계 최대 실내 시장 중 하나. 일요일은 휴무야." },
+      { id: "i5", label: "5", cat: "near", area: "에미뇌뉘", name: "이집션 바자르 (향신료시장)", x: 36, y: 50, desc: "로쿰·향신료·차 사기 좋은 식품 위주 시장. 정찰제 31번집이 유명해." },
+      { id: "i6", label: "6", cat: "visit", area: "술탄아흐메트", name: "톱카프 궁전", x: 64, y: 49, desc: "오스만 제국 술탄들이 살던 궁전. 보스포루스 해협 전망이 시원해." },
+      { id: "i7", label: "7", cat: "exp", area: "금각만", name: "갈라타다리 낚시꾼", x: 43, y: 42, desc: "난간에 낚시꾼이 줄지어 선 이스탄불 대표 풍경이야." },
+      { id: "i8", label: "8", cat: "market", area: "에미뇌뉘 선착장", name: "고등어케밥 먹기", x: 40, y: 47, desc: "구운 고등어를 바게트에 끼워 먹는 길거리 명물 '발륵 에크멕'!" },
+      { id: "i9", label: "9", cat: "near", area: "카라쿄이", name: "갈라타타워 · 카페 거리", x: 42, y: 31, desc: "언덕 위 타워 전망대와 아기자기한 디저트 카페 거리야." },
+      { id: "i10", label: "10", cat: "exp", area: "신시가지 · 탁심", name: "탁심 광장 · 빨간 트램", x: 52, y: 20, desc: "이스티클랄 거리를 달리는 노스탤지어 트램 '이스탄불의 명동'!" },
+      { id: "i11", label: "11", cat: "airbnb", area: "파티흐", name: "파티흐 부티크 호텔 숙소", x: 41, y: 74, desc: "구시가지랑 가까워 동선 잡기 편한 베이스캠프 숙소야." },
+      { id: "i12", label: "12", cat: "exp", area: "아시아 · 카디쾨이", name: "카디쾨이 (메제 요리·시장)", x: 84, y: 69, desc: "페리 타고 건너가는 아시아 지구. 현지 맛집·요리 워크숍이 많아." }
+    ]
   },
   seoul: {
-    id: "seoul",
-    label: "서울",
+    id: "seoul", mode: "illust", label: "서울",
     title: "MyNear콕 서울 지도",
-    sub: "서울 여행 방문자 체험판 · 고궁·한강·성수까지 한눈에!",
-    mapSrc: "map-seoul.png",
-    querySuffix: "Seoul",
+    sub: "귀여운 손그림 지도 · 서울 대표 13곳",
+    img: "map-seoul.png", querySuffix: "Seoul",
     defaultRoute: ["s1", "s2", "s4", "s6"],
     presets: [
       { key: "core", label: "하루 핵심", ids: ["s1", "s2", "s4", "s5", "s6"] },
@@ -571,19 +562,84 @@ const BUILTIN_CITIES = {
       { key: "night", label: "야경·한강", ids: ["s12", "s13", "s6", "s8", "s9", "s10"] }
     ],
     places: [
-      { id: "s1", label: "1", cat: "visit", area: "종로구", name: "경복궁", x: 31, y: 27, q: "Gyeongbokgung Palace Seoul", desc: "조선 왕조 대표 법궁. 수문장 교대식과 한복 스냅 사진 찍기 가장 좋은 곳이야." },
-      { id: "s2", label: "2", cat: "visit", area: "종로구", name: "북촌 한옥마을", x: 50, y: 20, q: "Bukchon Hanok Village Seoul", desc: "전통 한옥 지붕과 서울 도심이 겹쳐 보이는 골목. 아침 일찍 가면 조용해." },
-      { id: "s3", label: "3", cat: "near", area: "종로구", name: "익선동 한옥거리", x: 61, y: 28, q: "Ikseondong Hanok Village Seoul", desc: "좁은 한옥 골목마다 감성 카페·맛집·소품샵이 옹기종기 모인 핫플이야." },
-      { id: "s4", label: "4", cat: "market", area: "종로구", name: "광장시장", x: 37, y: 39, q: "Gwangjang Market Seoul", desc: "빈대떡·마약김밥·육회로 유명한 서울 대표 전통시장 먹거리 천국이야." },
-      { id: "s5", label: "5", cat: "market", area: "중구", name: "명동 거리", x: 45, y: 37, q: "Myeongdong Seoul", desc: "쇼핑·뷰티·길거리 음식까지 한 번에 즐기는 서울 관광 중심지야." },
-      { id: "s6", label: "6", cat: "exp", area: "용산구", name: "남산서울타워", x: 55.5, y: 41, q: "Namsan Seoul Tower", desc: "서울 한복판 남산 정상에 선 전망대. 해 질 녘 야경이 진짜 끝내줘." },
-      { id: "s7", label: "7", cat: "exp", area: "중구 · 용산구", name: "남산 케이블카", x: 60.5, y: 46, q: "Namsan Cable Car Seoul", desc: "걷지 않고 편하게 남산 정상까지 올라가는 인기 코스야." },
-      { id: "s8", label: "8", cat: "visit", area: "중구", name: "동대문 DDP", x: 76.5, y: 42, q: "Dongdaemun Design Plaza Seoul", desc: "곡선 은빛 외관이 매력적인 전시·야간 산책 명소야." },
-      { id: "s9", label: "9", cat: "near", area: "성동구", name: "성수동 카페거리", x: 82, y: 55, q: "Seongsu-dong Cafe Street Seoul", desc: "붉은 벽돌 창고를 개조한 카페와 팝업스토어가 가득한 요즘 제일 핫한 동네야." },
-      { id: "s10", label: "10", cat: "visit", area: "송파구", name: "롯데월드타워 · 석촌호수", x: 89.5, y: 74, q: "Lotte World Tower Seoul", desc: "123층 전망대 서울스카이와 호수 산책로, 놀이공원까지 묶어 보기 좋아." },
-      { id: "s11", label: "11", cat: "exp", area: "마포구", name: "홍대 거리", x: 16, y: 42, q: "Hongdae Street Seoul", desc: "버스킹·소품샵·맛집이 밤늦게까지 이어지는 활기찬 거리야." },
-      { id: "s12", label: "12", cat: "exp", area: "영등포구", name: "여의도 한강공원", x: 24, y: 74, q: "Yeouido Hangang Park Seoul", desc: "돗자리 펴고 한강 라면 먹으며 쉴 수 있는 서울 대표 힐링 스팟이야." },
-      { id: "s13", label: "13", cat: "exp", area: "한강", name: "한강 오리배 · 유람선", x: 46, y: 80, q: "Hangang River Cruise Seoul", desc: "강바람 맞으며 다리 야경을 즐기는 낭만 코스야." }
+      { id: "s1", label: "1", cat: "visit", area: "종로구", name: "경복궁", x: 28, y: 24, desc: "조선 왕조 대표 법궁. 수문장 교대식과 한복 스냅 사진 찍기 가장 좋은 곳이야." },
+      { id: "s2", label: "2", cat: "visit", area: "종로구", name: "북촌 한옥마을", x: 40, y: 22, desc: "전통 한옥 지붕과 서울 도심이 겹쳐 보이는 골목. 아침 일찍 가면 조용해." },
+      { id: "s3", label: "3", cat: "near", area: "종로구", name: "익선동 한옥거리", x: 44, y: 31, desc: "좁은 한옥 골목마다 감성 카페·맛집·소품샵이 옹기종기 모인 핫플이야." },
+      { id: "s4", label: "4", cat: "market", area: "종로구", name: "광장시장", x: 52, y: 35, desc: "빈대떡·마약김밥·육회로 유명한 서울 대표 전통시장 먹거리 천국이야." },
+      { id: "s5", label: "5", cat: "market", area: "중구", name: "명동 거리", x: 39, y: 46, desc: "쇼핑·뷰티·길거리 음식까지 한 번에 즐기는 서울 관광 중심지야." },
+      { id: "s6", label: "6", cat: "exp", area: "용산구", name: "남산서울타워", x: 46, y: 58, desc: "서울 한복판 남산 정상 전망대. 해 질 녘 야경이 진짜 끝내줘." },
+      { id: "s7", label: "7", cat: "exp", area: "중구 · 용산구", name: "남산 케이블카", x: 41, y: 55, desc: "걷지 않고 편하게 남산 정상까지 올라가는 인기 코스야." },
+      { id: "s8", label: "8", cat: "visit", area: "중구", name: "동대문 DDP", x: 65, y: 38, desc: "곡선 은빛 외관이 매력적인 전시·야간 산책 명소야." },
+      { id: "s9", label: "9", cat: "near", area: "성동구", name: "성수동 카페거리", x: 76, y: 50, desc: "붉은 벽돌 창고를 개조한 카페와 팝업스토어가 가득한 요즘 제일 핫한 동네야." },
+      { id: "s10", label: "10", cat: "visit", area: "송파구", name: "롯데월드타워 · 석촌호수", x: 86, y: 71, desc: "123층 전망대 서울스카이와 호수 산책로까지 묶어 보기 좋아." },
+      { id: "s11", label: "11", cat: "exp", area: "마포구", name: "홍대 거리", x: 16, y: 44, desc: "버스킹·소품샵·맛집이 밤늦게까지 이어지는 활기찬 거리야." },
+      { id: "s12", label: "12", cat: "exp", area: "영등포구", name: "여의도 한강공원", x: 22, y: 70, desc: "돗자리 펴고 한강 라면 먹으며 쉴 수 있는 서울 대표 힐링 스팟이야." },
+      { id: "s13", label: "13", cat: "exp", area: "한강", name: "한강 오리배 · 유람선", x: 48, y: 79, desc: "강바람 맞으며 서울 다리 야경을 즐기는 낭만 코스야." }
+    ]
+  },
+  jeju: {
+    id: "jeju", mode: "illust", label: "제주",
+    title: "MyNear콕 제주 지도",
+    sub: "귀여운 손그림 지도 · 제주 대표 9곳",
+    img: "map-jeju.png", querySuffix: "Jeju Island",
+    defaultRoute: ["j1", "j2", "j4", "j5"],
+    presets: [
+      { key: "east", label: "동쪽 드라이브", ids: ["j1", "j2", "j3", "j4"] },
+      { key: "west", label: "서쪽 바다·카페", ids: ["j1", "j8", "j7", "j6"] },
+      { key: "core", label: "제주 하루 핵심", ids: ["j1", "j9", "j5", "j4", "j6"] }
+    ],
+    places: [
+      { id: "j1", label: "1", cat: "exp", area: "제주시", name: "이호테우 목마등대", x: 48, y: 17, desc: "빨간·하얀 조랑말 등대로 유명한 공항 근처 일몰 스팟이야." },
+      { id: "j2", label: "2", cat: "visit", area: "조천·구좌", name: "돌하르방 · 귤밭 마을", x: 73, y: 27, desc: "돌담길과 주황 귤나무가 펼쳐진 제주 감성 드라이브 코스야." },
+      { id: "j3", label: "3", cat: "visit", area: "성산", name: "성산일출봉 등대 · 해안", x: 90, y: 40, desc: "에메랄드 바다와 화산 분화구가 어우러진 동쪽 필수 명소야." },
+      { id: "j4", label: "4", cat: "exp", area: "우도", name: "우도 섬 투어", x: 91, y: 26, desc: "성산항에서 배 타고 15분! 땅콩 아이스크림과 해안 자전거 추천해." },
+      { id: "j5", label: "5", cat: "visit", area: "중앙", name: "한라산 백록담", x: 49, y: 48, desc: "구름 위 에메랄드 분화구! 제주 한가운데 상징 같은 산이야." },
+      { id: "j6", label: "6", cat: "exp", area: "서귀포", name: "정방폭포 · 서귀포 해안", x: 32, y: 79, desc: "바다로 바로 떨어지는 시원한 폭포와 남쪽 해안 산책로야." },
+      { id: "j7", label: "7", cat: "market", area: "대정·안덕", name: "제주 돌담 흑돼지 · 마을", x: 25, y: 65, desc: "전통 초가·돌담 감성 속에서 흑돼지와 몸국 맛보기 좋아." },
+      { id: "j8", label: "8", cat: "exp", area: "애월·협재", name: "협재해변 · 등대", x: 26, y: 31, desc: "투명한 에메랄드빛 물색과 돌고래 떼를 만나는 서쪽 바다야." },
+      { id: "j9", label: "9", cat: "near", area: "표선·성읍", name: "유채꽃밭 · 감귤 카페", x: 69, y: 54, desc: "노란 유채꽃과 감귤 디저트가 가득한 사진 맛집 구역이야." }
+    ]
+  },
+  osaka: {
+    id: "osaka", mode: "illust", label: "오사카",
+    title: "MyNear콕 오사카 지도",
+    sub: "귀여운 손그림 지도 · 오사카 대표 8곳",
+    img: "map-osaka.png", querySuffix: "Osaka",
+    defaultRoute: ["o1", "o2", "o3", "o4"],
+    presets: [
+      { key: "classic", label: "오사카 하루 핵심", ids: ["o1", "o2", "o3", "o4"] },
+      { key: "bay", label: "바다·관람차", ids: ["o5", "o6", "o7", "o2"] },
+      { key: "food", label: "먹방·야경", ids: ["o2", "o3", "o4", "o8"] }
+    ],
+    places: [
+      { id: "o1", label: "1", cat: "visit", area: "주오구", name: "오사카성 · 벚꽃공원", x: 80, y: 27, desc: "초록 기와 천수각과 해자 벚꽃이 어우러진 오사카 상징이야." },
+      { id: "o2", label: "2", cat: "market", area: "난바", name: "도톤보리 운하 · 먹거리", x: 54, y: 53, desc: "타코야끼·오코노미야끼·야경 유람선까지 밤이 더 신나는 거리야." },
+      { id: "o3", label: "3", cat: "exp", area: "도톤보리", name: "돈키호테 대관람차", x: 54, y: 63, desc: "강변 건물에 붙은 귀여운 관람차! 밤에 타면 반짝반짝해." },
+      { id: "o4", label: "4", cat: "visit", area: "신세카이", name: "츠텐카쿠 타워", x: 61, y: 74, desc: "레트로 감성 쿠시카츠 골목과 전망대 타워 명소야." },
+      { id: "o5", label: "5", cat: "exp", area: "베이 에어리어", name: "가이유칸 수족관", x: 18, y: 66, desc: "고래상어가 헤엄치는 세계 최대급 수족관이야." },
+      { id: "o6", label: "6", cat: "exp", area: "덴포잔", name: "덴포잔 대관람차", x: 23, y: 43, desc: "오사카항과 노을이 한눈에 펼쳐지는 대형 관람차야." },
+      { id: "o7", label: "7", cat: "exp", area: "요도강", name: "요도강 유람 · 다리", x: 35, y: 24, desc: "파스텔 하늘 아래 강바람 맞으며 건너는 오사카 북쪽 전망이야." },
+      { id: "o8", label: "8", cat: "airbnb", area: "난바·신사이바시", name: "난바역 근처 숙소", x: 42, y: 60, desc: "공항철도 직통·도톤보리 도보권이라 여행 동선 최고야." }
+    ]
+  },
+  shinjuku: {
+    id: "shinjuku", mode: "illust", label: "신주쿠",
+    title: "MyNear콕 신주쿠 지도",
+    sub: "귀여운 손그림 지도 · 신주쿠 대표 7곳",
+    img: "map-shinjuku.png", querySuffix: "Shinjuku Tokyo",
+    defaultRoute: ["n1", "n2", "n3", "n4"],
+    presets: [
+      { key: "day", label: "신주쿠 하루 핵심", ids: ["n1", "n2", "n4", "n3"] },
+      { key: "food", label: "골목·야경", ids: ["n2", "n5", "n6", "n1"] }
+    ],
+    places: [
+      { id: "n1", label: "1", cat: "visit", area: "니시신주쿠", name: "도쿄도청 전망대", x: 20, y: 62, desc: "무료로 도쿄 야경과 맑은 날 후지산까지 보는 쌍둥이 빌딩이야." },
+      { id: "n2", label: "2", cat: "exp", area: "신주쿠 중심", name: "신주쿠역 환승 허브", x: 43, y: 55, desc: "도쿄 어디든 연결되는 초거대 역. 쇼핑몰·백화점이 다 붙어 있어." },
+      { id: "n3", label: "3", cat: "visit", area: "신주쿠 남동", name: "신주쿠 교엔 정원", x: 73, y: 74, desc: "벚꽃과 연못이 끝내주는 도심 속 힐링 정원이야." },
+      { id: "n4", label: "4", cat: "visit", area: "가부키초 근처", name: "하나조노 신사 도리이", x: 64, y: 29, desc: "화려한 도심 한가운데 붉은 도리이가 반기는 조용한 신사야." },
+      { id: "n5", label: "5", cat: "market", area: "서쪽 출구", name: "오모이데요코초 먹자골목", x: 47, y: 38, desc: "꼬치구이 냄새 솔솔 나는 아늑한 레트로 골목이야." },
+      { id: "n6", label: "6", cat: "near", area: "동쪽 출구", name: "신주쿠 골목 카페·쇼핑", x: 58, y: 48, desc: "드럭스토어·소품샵·디저트 카페가 빼곡한 인기 거리야." },
+      { id: "n7", label: "7", cat: "airbnb", area: "니시신주쿠", name: "신주쿠 고층 호텔 숙소", x: 14, y: 46, desc: "역 가깝고 야경 좋은 도쿄 여행 베이스캠프 숙소야." }
     ]
   }
 };
@@ -592,25 +648,46 @@ const CAT_LABEL = {
   visit: "가볼 만한 곳", market: "시장·먹거리", exp: "체험·야경",
   airbnb: "숙소·투어", near: "주변 상가", custom: "직접 추가"
 };
-const MUST_IDS = new Set(["5", "6", "9", "19", "s1", "s4", "s6", "s9"]);
-function matchesFilter(p) {
-  if (currentFilter === "all") return true;
-  if (currentFilter === "must") return MUST_IDS.has(p.id);
-  return p.cat === currentFilter;
-}
 const CAT_COLOR = {
   visit: "#d96b4d", market: "#c98a2e", exp: "#2f7c8e",
   airbnb: "#c75b7a", near: "#588164", custom: "#7c5ba6"
 };
+const MUST_IDS = new Set([
+  "i1", "i2", "i4", "i8",
+  "s1", "s4", "s6", "s9",
+  "j1", "j3", "j4", "j5",
+  "o1", "o2", "o4", "o5",
+  "n1", "n2", "n3", "n4"
+]);
 
-const USER_CITIES_KEY = "mynearkok_user_cities_v1";
+const USER_CITIES_KEY = "mynearkok_hybrid_user_cities_v1";
 let userCities = loadUserCities();
-let currentCityId = "seoul";
+let currentCityId = "istanbul";
 let currentFilter = "all";
 let selectedId = null;
-let pendingCoord = null;
+let pendingPos = null; // {x,y} for illust, {lat,lng} for osm
 let isPicking = false;
-let chosenSkin = "blank";
+let customPlaces = [];
+let routeIds = [];
+
+// Lazy Leaflet map (for non-illustrated cities)
+let leafletMap = null, markerLayer = null, routeLayer = null;
+function ensureLeaflet() {
+  if (leafletMap) return;
+  leafletMap = L.map("realMap", { zoomControl: true }).setView([35.1796, 129.0756], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap"
+  }).addTo(leafletMap);
+  markerLayer = L.layerGroup().addTo(leafletMap);
+  routeLayer = L.layerGroup().addTo(leafletMap);
+
+  leafletMap.on("click", (e) => {
+    if (!isPicking || getCity().mode !== "osm") return;
+    pendingPos = { lat: e.latlng.lat, lng: e.latlng.lng };
+    finishPickUI();
+  });
+}
 
 function loadUserCities() {
   try {
@@ -623,17 +700,10 @@ function loadUserCities() {
 function saveUserCities() {
   try { localStorage.setItem(USER_CITIES_KEY, JSON.stringify(userCities)); } catch (e) {}
 }
-
-function getAllCities() {
-  return Object.assign({}, BUILTIN_CITIES, userCities);
-}
-function getCity() {
-  const all = getAllCities();
-  return all[currentCityId] || BUILTIN_CITIES.seoul;
-}
-
-function customKey(cid) { return "mynearkok_custom_" + cid; }
-function routeKey(cid) { return "mynearkok_route_" + cid; }
+function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
+function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
+function customKey(cid) { return "mynearkok_h_custom_" + cid; }
+function routeKey(cid) { return "mynearkok_h_route_" + cid; }
 
 function loadCustomPlaces(cid) {
   try {
@@ -646,9 +716,8 @@ function loadCustomPlaces(cid) {
 function saveCustomPlaces(cid, list) {
   try { localStorage.setItem(customKey(cid), JSON.stringify(list)); } catch (e) {}
 }
-
 function loadRoute(cid) {
-  const city = getAllCities()[cid] || BUILTIN_CITIES.seoul;
+  const city = getAllCities()[cid] || BUILTIN_CITIES.istanbul;
   const all = city.places.concat(loadCustomPlaces(cid));
   try {
     const raw = localStorage.getItem(routeKey(cid));
@@ -657,14 +726,33 @@ function loadRoute(cid) {
       if (Array.isArray(arr)) return arr.filter(id => all.some(p => p.id === id));
     }
   } catch (e) {}
-  return city.defaultRoute.slice();
+  return (city.defaultRoute || []).slice();
 }
 function saveRoute(cid, list) {
   try { localStorage.setItem(routeKey(cid), JSON.stringify(list)); } catch (e) {}
 }
 
-let customPlaces = [];
-let routeIds = [];
+function allPlaces() { return getCity().places.concat(customPlaces); }
+function getPlace(id) { return allPlaces().find(p => p.id === id); }
+function matchesFilter(p) {
+  if (currentFilter === "all") return true;
+  if (currentFilter === "must") return MUST_IDS.has(p.id);
+  return p.cat === currentFilter;
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function finishPickUI() {
+  isPicking = false;
+  document.getElementById("mapWrap").classList.remove("picking");
+  document.getElementById("pickMapBtn").classList.remove("active");
+  document.getElementById("pickMapBtn").textContent = "위치 다시 찍기";
+  document.getElementById("pickCoordText").textContent = "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘.";
+  document.getElementById("customPlaceInput").focus();
+}
 
 function syncCityState() {
   const city = getCity();
@@ -674,30 +762,56 @@ function syncCityState() {
   if (!selectedId || !all.some(p => p.id === selectedId)) {
     selectedId = routeIds[0] || (all[0] ? all[0].id : null);
   }
-  pendingCoord = null;
+  pendingPos = null;
   isPicking = false;
+  document.getElementById("mapWrap").classList.remove("picking");
+  document.getElementById("pickMapBtn").classList.remove("active");
+  document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
+  document.getElementById("pickCoordText").textContent = city.mode === "osm"
+    ? "자동 위치 찾기 · 직접 찍기도 가능"
+    : "지도에서 찍으면 원하는 자리에 꽂혀!";
   document.getElementById("pageTitle").textContent = city.title;
   document.getElementById("pageSub").textContent = city.sub;
   document.title = city.title;
+
+  const illustStage = document.getElementById("illustStage");
+  const osmStage = document.getElementById("osmStage");
+  if (city.mode === "osm") {
+    illustStage.style.display = "none";
+    osmStage.style.display = "block";
+    ensureLeaflet();
+    setTimeout(() => {
+      leafletMap.invalidateSize();
+      leafletMap.setView(city.center, city.zoom || 12);
+    }, 50);
+  } else {
+    osmStage.style.display = "none";
+    illustStage.style.display = "block";
+    document.getElementById("cityMapImg").src = city.img;
+  }
 }
 
-function allPlaces() {
-  return getCity().places.concat(customPlaces);
-}
-function getPlace(id) {
-  return allPlaces().find(p => p.id === id);
-}
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, ch => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[ch]));
+async function geocodePlace(query) {
+  const clean = query.trim();
+  if (KNOWN_COORDS[clean]) {
+    const [lat, lng, zoom] = KNOWN_COORDS[clean];
+    return { lat, lng, zoom };
+  }
+  try {
+    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ko&q=" + encodeURIComponent(clean);
+    const res = await fetch(url);
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), zoom: 13 };
+    }
+  } catch (e) {}
+  return null;
 }
 
 function renderCityBar() {
   const bar = document.getElementById("cityBar");
   const all = getAllCities();
-  const keys = Object.keys(all);
-  bar.innerHTML = keys.map(k => {
+  bar.innerHTML = Object.keys(all).map(k => {
     const c = all[k];
     return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
       + escapeHtml(c.label) + '</button>';
@@ -720,21 +834,10 @@ function renderCityBar() {
     const drawer = document.getElementById("creatorDrawer");
     drawer.classList.toggle("open");
     if (drawer.classList.contains("open")) {
+      document.getElementById("creatorNote").textContent = "";
       document.getElementById("newCityName").focus();
     }
   });
-}
-
-function renderMapMedia() {
-  const city = getCity();
-  const wrap = document.getElementById("mapMedia");
-  if (city.mapSrc) {
-    wrap.innerHTML = '<img src="' + escapeHtml(city.mapSrc) + '" alt="' + escapeHtml(city.label) + ' 손그림 지도">';
-  } else {
-    wrap.innerHTML = '<div class="blank-canvas"><div class="blank-label">'
-      + escapeHtml(city.label) + ' 나만의 지도<br><small>아래 [지도에서 찍기]로 원하는 곳을 콕 찍어 봐!</small>'
-      + '</div></div>';
-  }
 }
 
 function renderPresets() {
@@ -761,16 +864,25 @@ function renderPresets() {
   });
 }
 
-function renderPins() {
-  const stage = document.getElementById("mapStage");
-  stage.classList.toggle("picking", isPicking);
-  stage.querySelectorAll(".pin").forEach(el => el.remove());
+function renderIllustMap() {
+  const svg = document.getElementById("routeSvg");
+  const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
+  if (pts.length >= 2) {
+    const d = pts.map((p, i) => (i === 0 ? "M " : "L ") + p.x + " " + p.y).join(" ");
+    svg.innerHTML =
+      '<path d="' + d + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />' +
+      '<path d="' + d + '" fill="none" stroke="#1f2937" stroke-width="1.05" stroke-dasharray="2.1 1.6" stroke-linecap="round" stroke-linejoin="round" />';
+  } else {
+    svg.innerHTML = "";
+  }
 
+  const layer = document.getElementById("pinsLayer");
+  layer.innerHTML = "";
   allPlaces().forEach(p => {
-    const btn = document.createElement("button");
-    btn.type = "button";
     const rIdx = routeIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
+    const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "pin cat-" + p.cat
       + (!matchesFilter(p) && !inRoute ? " hidden" : "")
       + (selectedId === p.id ? " selected" : "")
@@ -779,47 +891,65 @@ function renderPins() {
     btn.style.top = p.y + "%";
     btn.textContent = inRoute ? String(rIdx + 1) : p.label;
     btn.setAttribute("aria-label", p.name);
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isPicking) return;
       selectedId = p.id;
       renderAll();
       document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
-    stage.appendChild(btn);
+    layer.appendChild(btn);
   });
+}
 
-  const svg = document.getElementById("routeSvg");
-  svg.innerHTML = "";
-  if (routeIds.length >= 2) {
-    const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
-    const d = pts.map((p, i) => (i === 0 ? "M " : "L ") + p.x + " " + p.y).join(" ");
-    const bgLine = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    bgLine.setAttribute("d", d);
-    bgLine.setAttribute("fill", "none");
-    bgLine.setAttribute("stroke", "rgba(255,253,249,0.92)");
-    bgLine.setAttribute("stroke-width", "1.6");
-    bgLine.setAttribute("stroke-linecap", "round");
-    bgLine.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(bgLine);
+function renderOsmMap() {
+  ensureLeaflet();
+  markerLayer.clearLayers();
+  routeLayer.clearLayers();
 
-    const fgLine = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    fgLine.setAttribute("d", d);
-    fgLine.setAttribute("fill", "none");
-    fgLine.setAttribute("stroke", "#1f2937");
-    fgLine.setAttribute("stroke-width", "0.85");
-    fgLine.setAttribute("stroke-dasharray", "2 1.6");
-    fgLine.setAttribute("stroke-linecap", "round");
-    fgLine.setAttribute("stroke-linejoin", "round");
-    svg.appendChild(fgLine);
+  const pts = [];
+  routeIds.forEach(id => {
+    const p = getPlace(id);
+    if (p && typeof p.lat === "number") pts.push([p.lat, p.lng]);
+  });
+  if (pts.length >= 2) {
+    L.polyline(pts, { color: "rgba(255,253,249,0.92)", weight: 7 }).addTo(routeLayer);
+    L.polyline(pts, { color: "#1f2937", weight: 3.5, dashArray: "6 8" }).addTo(routeLayer);
   }
+
+  allPlaces().forEach(p => {
+    if (typeof p.lat !== "number") return;
+    const rIdx = routeIds.indexOf(p.id);
+    const inRoute = rIdx >= 0;
+    if (!matchesFilter(p) && !inRoute) return;
+    const isSel = selectedId === p.id;
+    const size = inRoute ? 30 : 25;
+    const text = inRoute ? String(rIdx + 1) : p.label;
+    const icon = L.divIcon({
+      className: "",
+      html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "")
+        + '" style="width:' + size + 'px;height:' + size + 'px;background:' + CAT_COLOR[p.cat] + ';">'
+        + escapeHtml(text) + '</div>',
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2]
+    });
+    const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
+    m.on("click", () => {
+      if (isPicking) return;
+      selectedId = p.id;
+      renderAll();
+      document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    m.addTo(markerLayer);
+  });
 }
 
 function renderRouteTray() {
-  const badge = document.getElementById("routeCountBadge");
-  badge.textContent = getCity().label + " · " + routeIds.length + "곳";
-
+  const city = getCity();
+  document.getElementById("routeCountBadge").textContent = city.label + " · " + routeIds.length + "곳";
   const tray = document.getElementById("routeTray");
   if (routeIds.length === 0) {
-    tray.innerHTML = '<div class="route-empty">위에서 <strong>장소 이름 직접 입력</strong>하거나<br>지도 핀을 눌러 <strong>[+ 경로에 담기]</strong>를 해 봐!</div>';
+    tray.innerHTML = '<div class="route-empty">위 <strong>직접 입력</strong>에 장소를 적거나<br>지도 핀을 눌러 <strong>[+ 경로에 담기]</strong>를 해 봐!</div>';
   } else {
     tray.innerHTML = '<div class="route-list">' + routeIds.map((id, i) => {
       const p = getPlace(id);
@@ -840,41 +970,46 @@ function renderRouteTray() {
     tray.querySelectorAll("[data-move]").forEach(btn => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.idx);
-        const dir = btn.dataset.move === "up" ? -1 : 1;
-        const target = idx + dir;
+        const target = idx + (btn.dataset.move === "up" ? -1 : 1);
         if (target < 0 || target >= routeIds.length) return;
         const tmp = routeIds[idx];
         routeIds[idx] = routeIds[target];
         routeIds[target] = tmp;
-        saveRoute(getCity().id, routeIds);
+        saveRoute(city.id, routeIds);
         renderAll();
       });
     });
     tray.querySelectorAll("[data-del]").forEach(btn => {
       btn.addEventListener("click", () => {
         routeIds.splice(Number(btn.dataset.del), 1);
-        saveRoute(getCity().id, routeIds);
+        saveRoute(city.id, routeIds);
         renderAll();
       });
     });
   }
 
   const gmap = document.getElementById("gmapLink");
+  const placeQuery = p => (typeof p.lat === "number")
+    ? (p.lat + "," + p.lng)
+    : encodeURIComponent(p.name + " " + city.querySuffix);
+
   if (routeIds.length === 0) {
     gmap.classList.add("disabled");
-    gmap.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(getCity().querySuffix);
+    gmap.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(city.querySuffix);
   } else if (routeIds.length === 1) {
     const p = getPlace(routeIds[0]);
     gmap.classList.remove("disabled");
-    gmap.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.q);
+    gmap.href = "https://www.google.com/maps/search/?api=1&query=" + placeQuery(p);
   } else {
     const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
-    const origin = encodeURIComponent(pts[0].q);
-    const dest = encodeURIComponent(pts[pts.length - 1].q);
-    const mids = pts.slice(1, -1).map(p => encodeURIComponent(p.q)).join("|");
+    const origin = placeQuery(pts[0]);
+    const dest = placeQuery(pts[pts.length - 1]);
+    const mids = pts.slice(1, -1).map(p => (typeof p.lat === "number")
+      ? (p.lat + "," + p.lng)
+      : (p.name + " " + city.querySuffix)).join("|");
     gmap.classList.remove("disabled");
     gmap.href = "https://www.google.com/maps/dir/?api=1&origin=" + origin + "&destination=" + dest
-      + (mids ? "&waypoints=" + mids : "") + "&travelmode=transit";
+      + (mids ? "&waypoints=" + encodeURIComponent(mids) : "") + "&travelmode=transit";
   }
 }
 
@@ -882,14 +1017,17 @@ function renderDetail() {
   const box = document.getElementById("detailBox");
   const p = getPlace(selectedId) || allPlaces()[0];
   if (!p) {
-    box.innerHTML = '<p class="detail-desc" style="margin:0;color:var(--muted);">아직 담긴 장소가 없어! 위 <strong>직접 입력</strong> 칸에 가고 싶은 곳을 적어 첫 핀을 만들어 봐.</p>';
+    box.innerHTML = '<p class="detail-desc" style="margin:0;color:var(--muted);">아직 담긴 장소가 없어! 위 <strong>직접 입력</strong> 칸에 가고 싶은 곳을 적어 첫 핀을 꽂아 봐.</p>';
     return;
   }
   const rIdx = routeIds.indexOf(p.id);
   const inRoute = rIdx >= 0;
-  const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.q);
+  const mapUrl = (typeof p.lat === "number")
+    ? ("https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng)
+    : ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name + " " + getCity().querySuffix));
 
-  box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">' + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
+  box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
+    + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
     + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
@@ -925,8 +1063,7 @@ function toggleRoute(id) {
 
 function renderDirectory() {
   const grid = document.getElementById("dirGrid");
-  const all = allPlaces();
-  const list = all.filter(matchesFilter);
+  const list = allPlaces().filter(matchesFilter);
   if (!list.length) {
     grid.innerHTML = '<div class="route-empty">이 분류엔 아직 장소가 없어! 직접 추가해 봐.</div>';
     return;
@@ -949,8 +1086,12 @@ function renderDirectory() {
     row.addEventListener("click", (e) => {
       if (e.target.closest("[data-toggle]")) return;
       selectedId = row.dataset.select;
+      const p = getPlace(selectedId);
+      if (p && getCity().mode === "osm" && leafletMap && typeof p.lat === "number") {
+        leafletMap.panTo([p.lat, p.lng]);
+      }
       renderAll();
-      document.getElementById("mapStage").scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("mapWrap").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
   grid.querySelectorAll("[data-toggle]").forEach(btn => {
@@ -964,9 +1105,9 @@ function renderDirectory() {
 
 function renderAll() {
   renderCityBar();
-  renderMapMedia();
   renderPresets();
-  renderPins();
+  if (getCity().mode === "osm") renderOsmMap();
+  else renderIllustMap();
   renderRouteTray();
   renderDetail();
   renderDirectory();
@@ -982,111 +1123,138 @@ document.querySelectorAll(".chip").forEach(chip => {
   });
 });
 
-// Skin picker inside creator drawer
-document.querySelectorAll(".skin-chip").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".skin-chip").forEach(x => x.classList.remove("active"));
-    btn.classList.add("active");
-    chosenSkin = btn.dataset.skin;
-  });
-});
-
-// Create custom city map
-document.getElementById("creatorForm").addEventListener("submit", (e) => {
+// Create any new city map -> auto-switches to built-in hand-drawn if matched, otherwise live OSM!
+document.getElementById("creatorForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("newCityName");
+  const goBtn = document.getElementById("creatorGoBtn");
+  const note = document.getElementById("creatorNote");
   const name = input.value.trim();
   if (!name) { input.focus(); return; }
+
+  // If matches a built-in cute illustrated city, jump straight to it!
+  const matchedBuiltin = Object.values(BUILTIN_CITIES).find(c => name.includes(c.label) || c.label.includes(name));
+  if (matchedBuiltin) {
+    currentCityId = matchedBuiltin.id;
+    selectedId = null;
+    currentFilter = "all";
+    input.value = "";
+    note.textContent = "";
+    document.getElementById("creatorDrawer").classList.remove("open");
+    syncCityState();
+    renderAll();
+    return;
+  }
+
+  goBtn.disabled = true;
+  note.textContent = "'" + name + "' 실제 지도(OpenStreetMap) 위치 찾는 중…";
+  const hit = await geocodePlace(name);
+  goBtn.disabled = false;
+
+  if (!hit) {
+    note.textContent = "위치를 못 찾았어. 조금 더 큰 도시 이름으로 다시 적어 줘! (예: 부산, 도쿄, 파리)";
+    return;
+  }
+
   const id = "u_" + Date.now();
-  const mapSrc = chosenSkin === "seoul" ? "map-seoul.png" : (chosenSkin === "istanbul" ? "map.png" : "");
   userCities[id] = {
-    id,
-    label: name,
+    id, mode: "osm", label: name,
     title: "MyNear콕 " + name + " 지도",
-    sub: "내가 직접 만든 " + name + " 여행 지도! 핀을 찍고 경로를 채워 봐.",
-    mapSrc,
-    querySuffix: name,
-    defaultRoute: [],
-    presets: [],
-    places: []
+    sub: "실제 지도(OpenStreetMap) · 내가 만든 " + name + " 여행 지도",
+    center: [hit.lat, hit.lng], zoom: hit.zoom, querySuffix: name,
+    defaultRoute: [], presets: [], places: []
   };
   saveUserCities();
   currentCityId = id;
   selectedId = null;
   currentFilter = "all";
   input.value = "";
+  note.textContent = "";
   document.getElementById("creatorDrawer").classList.remove("open");
   syncCityState();
   renderAll();
 });
 
-// Map tap picker
+// Pick location button
 const pickBtn = document.getElementById("pickMapBtn");
 const pickCoordText = document.getElementById("pickCoordText");
-const mapStage = document.getElementById("mapStage");
+const mapWrap = document.getElementById("mapWrap");
 
 pickBtn.addEventListener("click", () => {
   isPicking = !isPicking;
+  mapWrap.classList.toggle("picking", isPicking);
   pickBtn.classList.toggle("active", isPicking);
   pickBtn.textContent = isPicking ? "찍기 취소" : "지도에서 찍기";
   pickCoordText.textContent = isPicking
     ? "지도를 눌러 놓을 자리를 선택해!"
-    : (pendingCoord ? "핀 위치: 찍음 (" + Math.round(pendingCoord.x) + "%, " + Math.round(pendingCoord.y) + "%)" : "핀 위치: 지도 가운데 (자동)");
-  if (isPicking) mapStage.scrollIntoView({ behavior: "smooth", block: "center" });
-  renderPins();
+    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (getCity().mode === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "지도에서 찍으면 원하는 자리에 꽂혀!"));
+  if (isPicking) mapWrap.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
-mapStage.addEventListener("click", (e) => {
-  if (!isPicking || e.target.closest(".pin")) return;
-  const rect = mapStage.getBoundingClientRect();
-  const x = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
-  const y = Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100));
-  pendingCoord = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
-  isPicking = false;
-  pickBtn.classList.remove("active");
-  pickBtn.textContent = "위치 다시 찍기";
-  pickCoordText.textContent = "핀 위치: 찍음 (" + Math.round(pendingCoord.x) + "%, " + Math.round(pendingCoord.y) + "%)";
-  renderPins();
-  document.getElementById("customPlaceInput").focus();
+document.getElementById("illustStage").addEventListener("click", (e) => {
+  if (!isPicking || getCity().mode !== "illust") return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  pendingPos = {
+    x: Math.max(4, Math.min(96, Math.round(((e.clientX - rect.left) / rect.width) * 100))),
+    y: Math.max(6, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)))
+  };
+  finishPickUI();
 });
 
-document.getElementById("customAddForm").addEventListener("submit", (e) => {
+// Add custom place
+document.getElementById("customAddForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("customPlaceInput");
+  const subBtn = document.getElementById("customSubmitBtn");
   const name = input.value.trim();
   if (!name) { input.focus(); return; }
   const city = getCity();
-  const idx = customPlaces.length + 1;
-  const coord = pendingCoord || {
-    x: Math.round((50 + ((idx * 7) % 24 - 12)) * 10) / 10,
-    y: Math.round((50 + ((idx * 5) % 18 - 9)) * 10) / 10
-  };
+
   const np = {
-    id: "custom_" + Date.now(),
-    label: "★",
-    cat: "custom",
-    area: "직접 입력",
-    name,
-    x: coord.x,
-    y: coord.y,
-    q: name + " " + city.querySuffix,
-    desc: "직접 입력해 경로에 추가한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]에서 바로 열려."
+    id: "custom_" + Date.now(), label: "★", cat: "custom", area: "직접 입력", name,
+    desc: "직접 추가한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]로 바로 열려!"
   };
+
+  if (city.mode === "osm") {
+    if (pendingPos && typeof pendingPos.lat === "number") {
+      np.lat = pendingPos.lat;
+      np.lng = pendingPos.lng;
+    } else {
+      subBtn.disabled = true;
+      pickCoordText.textContent = "실제 지도에서 '" + name + "' 위치 찾는 중…";
+      const hit = await geocodePlace(name + " " + city.querySuffix);
+      subBtn.disabled = false;
+      if (hit) { np.lat = hit.lat; np.lng = hit.lng; }
+      else {
+        const c = leafletMap.getCenter();
+        np.lat = c.lat; np.lng = c.lng;
+      }
+    }
+    leafletMap.panTo([np.lat, np.lng]);
+  } else {
+    if (pendingPos && typeof pendingPos.x === "number") {
+      np.x = pendingPos.x; np.y = pendingPos.y;
+    } else {
+      const slot = customPlaces.length;
+      np.x = 20 + ((slot * 17) % 60);
+      np.y = 26 + ((slot * 19) % 48);
+    }
+  }
+
   customPlaces.push(np);
   routeIds.push(np.id);
   selectedId = np.id;
-  pendingCoord = null;
-  isPicking = false;
+  pendingPos = null;
   pickBtn.classList.remove("active");
   pickBtn.textContent = "지도에서 찍기";
-  pickCoordText.textContent = "추가됐어! 또 넣거나 지도에서 찍어도 돼.";
+  pickCoordText.textContent = "추가됐어! 계속 넣거나 지도에서 찍어도 돼.";
   input.value = "";
   saveCustomPlaces(city.id, customPlaces);
   saveRoute(city.id, routeIds);
   renderAll();
 });
 
-// Load from share URL hash (#city=...&r=...)
+// Share URL hash loader
 (function loadFromHash() {
   try {
     const h = location.hash || "";
@@ -1107,9 +1275,7 @@ document.getElementById("customAddForm").addEventListener("submit", (e) => {
       }
       if (decoded && Array.isArray(decoded.c)) {
         decoded.c.forEach(cp => {
-          if (cp && cp.id && cp.name && !customPlaces.some(x => x.id === cp.id)) {
-            customPlaces.push(cp);
-          }
+          if (cp && cp.id && cp.name && !customPlaces.some(x => x.id === cp.id)) customPlaces.push(cp);
         });
         saveCustomPlaces(currentCityId, customPlaces);
       }
