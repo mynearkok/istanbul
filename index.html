@@ -542,11 +542,28 @@ const KNOWN_COORDS = {
 
 const BUILTIN_CITIES = {
   myroute: {
-    id: "myroute", mode: "osm", label: "자동 지도(검색)",
+    id: "myroute", mode: "osm", label: "대부도·자동검색",
     title: "MyNear콕",
-    sub: "장소 이름만 적으면 실제 지도에 핀이 자동으로 콕! 찍혀요",
-    center: [37.2410, 126.5900], zoom: 11, querySuffix: "",
-    defaultRoute: [], presets: [], places: []
+    sub: "기본 추천(숙소·맛집·명소) + 장소 이름 치면 자동 핀 콕!",
+    center: [37.235, 126.592], zoom: 12, querySuffix: "",
+    defaultRoute: ["d1", "d2", "d3", "d4"],
+    presets: [
+      { key: "core", label: "하루 핵심", ids: ["d1", "d2", "d3", "d4"] },
+      { key: "sunset", label: "노을·바다", ids: ["d5", "d4", "d3", "d6"] },
+      { key: "stay", label: "숙소·체험", ids: ["d7", "d8", "d2", "d1"] }
+    ],
+    places: [
+      { id: "d1", label: "1", cat: "visit", area: "대부남동", name: "더헤븐CC", lat: 37.2289, lng: 126.5655, desc: "서해 바다가 시원하게 내려다보이는 대부도 대표 골프장. 노을 타임 뷰가 끝내줘." },
+      { id: "d2", label: "2", cat: "exp", area: "대부동", name: "유리섬박물관", lat: 37.2217, lng: 126.6016, desc: "유리공예 전시·체험과 야외 조각공원이 어우러진 실내외 나들이 명소야." },
+      { id: "d3", label: "3", cat: "visit", area: "대부동 · 탄도", name: "탄도항", lat: 37.1921, lng: 126.6431, desc: "썰물 때 바닷길이 열리는 대부도 대표 노을 스팟이야." },
+      { id: "d4", label: "4", cat: "visit", area: "대부동 · 탄도", name: "누에섬 등대전망대", lat: 37.1875, lng: 126.6326, desc: "탄도항에서 걸어 건너가는 작은 섬. 풍력발전기와 낙조 풍경이 환상이야." },
+      { id: "d5", label: "5", cat: "visit", area: "대부동 · 구봉도", name: "구봉도 (낙조전망대)", lat: 37.2843, lng: 126.5423, desc: "대부 해솔길 최고의 바다 산책 코스와 노을 명소야." },
+      { id: "d6", label: "6", cat: "market", area: "대부북동", name: "방아머리 해변·먹거리", lat: 37.2844, lng: 126.5716, desc: "바지락 칼국수·해물파전·바다뷰 카페가 쭉 늘어선 대부도 먹거리 중심이야." },
+      { id: "d7", label: "7", cat: "airbnb", area: "대부남동", name: "더헤븐 리조트", lat: 37.2315, lng: 126.5609, desc: "바다 전망 객실과 휴양 시설을 갖춘 대부도 대표 숙소야." },
+      { id: "d8", label: "8", cat: "airbnb", area: "대부동", name: "대부도 펜션시티", lat: 37.2354, lng: 126.5899, desc: "가족·단체 여행에 좋은 대형 펜션 단지야." },
+      { id: "d9", label: "9", cat: "near", area: "대부북동", name: "대부바다향기테마파크", lat: 37.2817, lng: 126.5784, desc: "풍차·갈대밭·꽃길이 넓게 펼쳐진 산책하기 딱 좋은 공원이야." },
+      { id: "d10", label: "10", cat: "exp", area: "화성 · 서신", name: "제부도", lat: 37.1686, lng: 126.6226, desc: "탄도항 바로 아래! 하루 두 번 열리는 바닷길과 해안 산책로가 유명해." }
+    ]
   },
   istanbul: {
     id: "istanbul", mode: "illust", label: "이스탄불",
@@ -677,6 +694,7 @@ const CAT_COLOR = {
   airbnb: "#c75b7a", near: "#588164", custom: "#7c5ba6"
 };
 const MUST_IDS = new Set([
+  "d1", "d3", "d4", "d5", "d6",
   "i1", "i2", "i4", "i8",
   "s1", "s4", "s6", "s9",
   "j1", "j3", "j4", "j5",
@@ -830,7 +848,8 @@ function syncCityState() {
     setTimeout(() => {
       leafletMap.invalidateSize();
       leafletMap.setView(city.center, city.zoom || 12);
-    }, 50);
+      renderOsmMap();
+    }, 120);
   } else {
     osmStage.style.display = "none";
     illustStage.style.display = "block";
