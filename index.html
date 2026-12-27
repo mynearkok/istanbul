@@ -473,7 +473,7 @@
       </div>
       <div class="legend">
         <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
-        <span><i class="dot" style="background:var(--amber)"></i>시장·먹거리</span>
+        <span><i class="dot" style="background:var(--amber)"></i>음식점·카페</span>
         <span><i class="dot" style="background:var(--blue)"></i>체험·야경</span>
         <span><i class="dot" style="background:var(--rose)"></i>숙소·펜션</span>
         <span><i class="dot" style="background:var(--sage)"></i>주변 상가</span>
@@ -503,6 +503,11 @@
         </div>
       </form>
 
+      <div class="dir-inline" style="margin:10px 0 12px;">
+        <h3 style="margin:0 0 6px;font-size:13.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
+        <div class="dir-grid" id="dirGrid" style="max-height:260px;overflow-y:auto;padding-right:2px;grid-template-columns:1fr;"></div>
+      </div>
+
       <div class="presets" id="presetBar"></div>
       <div id="routeTray"></div>
 
@@ -517,11 +522,6 @@
   </div>
 
   <section class="detail-box" id="detailBox" aria-live="polite"></section>
-
-  <section class="dir-section">
-    <h2>장소 목록 (누르면 상세·담기)</h2>
-    <div class="dir-grid" id="dirGrid"></div>
-  </section>
 
   <section class="money-card">
     <h2>수익화 연결 자리 (판매용 샘플)</h2>
