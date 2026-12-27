@@ -794,9 +794,10 @@ let leafletMap = null, markerLayer = null, routeLayer = null;
 function ensureLeaflet() {
   if (leafletMap) return;
   leafletMap = L.map("realMap", { zoomControl: true }).setView([35.1796, 129.0756], 12);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution: "&copy; OpenStreetMap"
+  L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=" + encodeURIComponent(USER_LANG) + "&x={x}&y={y}&z={z}", {
+    subdomains: ["0", "1", "2", "3"],
+    maxZoom: 20,
+    attribution: "&copy; Google Maps"
   }).addTo(leafletMap);
   markerLayer = L.layerGroup().addTo(leafletMap);
   routeLayer = L.layerGroup().addTo(leafletMap);
@@ -1133,15 +1134,43 @@ function renderCityBar() {
   const all = getAllCities();
   bar.innerHTML = Object.keys(all).map(k => {
     const c = all[k];
+    const isUser = Boolean(userCities[k]);
     return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
-      + escapeHtml(c.label) + '</button>';
+      + escapeHtml(c.label)
+      + (isUser ? ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>' : '')
+      + '</button>';
   }).join("");
+
+  bar.querySelectorAll("[data-del-city]").forEach(x => {
+    x.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = x.dataset.delCity;
+      if (!userCities[id]) return;
+      delete userCities[id];
+      saveUserCities();
+      try {
+        localStorage.removeItem(customKey(id));
+        localStorage.removeItem(autoKey(id));
+        localStorage.removeItem(routeKey(id));
+      } catch (err) {}
+      if (currentCityId === id) {
+        currentCityId = "myroute";
+        selectedId = null;
+        focusSingleId = null;
+        currentFilter = "all";
+        document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
+      }
+      syncCityState();
+      renderAll();
+    });
+  });
 
   bar.querySelectorAll("[data-city]").forEach(btn => {
     btn.addEventListener("click", () => {
       currentCityId = btn.dataset.city;
       currentFilter = "all";
       selectedId = null;
+      focusSingleId = null;
       document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
       document.getElementById("creatorDrawer").classList.remove("open");
       syncCityState();
@@ -1366,20 +1395,23 @@ function renderRouteTray() {
 }
 
 const photoCache = {};
+const gInfoCache = {};
 const GPHOTO_STORE = "mynearkok_gphoto_v1_";
+const GINFO_STORE = "mynearkok_ginfo_v1_";
 const GKEY_STORE = "mynearkok_gplaces_key";
 const DEFAULT_GPLACES_KEY = "AIzaSyDGeukIRyNjwe830R3WqMLUD08ThP5g-sE";
 function getGPlacesKey() {
   try { return (window.MYNEARKOK_GOOGLE_PLACES_KEY || localStorage.getItem(GKEY_STORE) || DEFAULT_GPLACES_KEY || "").trim(); }
   catch (e) { return (window.MYNEARKOK_GOOGLE_PLACES_KEY || DEFAULT_GPLACES_KEY || "").trim(); }
 }
-async function fetchGooglePlacePhoto(p) {
+async function fetchGooglePlaceInfo(p) {
   const apiKey = getGPlacesKey();
   if (!apiKey) return null;
-  const cacheKey = GPHOTO_STORE + (p.name + "_" + (p.area || "")).replace(/\s+/g, "_");
+  const baseKey = (p.name + "_" + (p.area || "")).replace(/\s+/g, "_");
+  const infoKey = GINFO_STORE + baseKey;
   try {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) return cached;
+    const cached = localStorage.getItem(infoKey);
+    if (cached) return JSON.parse(cached);
   } catch (e) {}
   try {
     const body = {
@@ -1395,36 +1427,77 @@ async function fetchGooglePlacePhoto(p) {
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": "places.displayName,places.photos"
+        "X-Goog-FieldMask": "places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.googleMapsUri,places.photos"
       },
       body: JSON.stringify(body)
     });
     if (!r.ok) return null;
     const d = await r.json();
-    const photoName = d && d.places && d.places[0] && d.places[0].photos && d.places[0].photos[0] && d.places[0].photos[0].name;
-    if (!photoName) return null;
-    const mr = await fetch("https://places.googleapis.com/v1/" + photoName + "/media?maxWidthPx=800&skipHttpRedirect=true&key=" + encodeURIComponent(apiKey));
-    if (!mr.ok) return null;
-    const md = await mr.json();
-    const uri = md && md.photoUri;
-    if (uri) {
-      try { localStorage.setItem(cacheKey, uri); } catch (e) {}
-      return uri;
+    const pl = d && d.places && d.places[0];
+    if (!pl) return null;
+    const info = {
+      displayName: (pl.displayName && pl.displayName.text) || "",
+      rating: pl.rating || null,
+      userRatingCount: pl.userRatingCount || 0,
+      address: pl.formattedAddress || "",
+      googleMapsUri: pl.googleMapsUri || "",
+      photoUri: ""
+    };
+    const photoName = pl.photos && pl.photos[0] && pl.photos[0].name;
+    if (photoName) {
+      const mr = await fetch("https://places.googleapis.com/v1/" + photoName + "/media?maxWidthPx=800&skipHttpRedirect=true&key=" + encodeURIComponent(apiKey));
+      if (mr.ok) {
+        const md = await mr.json();
+        if (md && md.photoUri) info.photoUri = md.photoUri;
+      }
     }
+    try { localStorage.setItem(infoKey, JSON.stringify(info)); } catch (e) {}
+    return info;
   } catch (e) {}
   return null;
 }
+function applyGooglePlaceMeta(p, info) {
+  if (!info) return;
+  const metaEl = document.getElementById("detailMeta");
+  if (metaEl && metaEl.dataset.pid === p.id) {
+    const parts = [];
+    if (info.rating) {
+      parts.push("★ " + Number(info.rating).toFixed(1) + (info.userRatingCount ? " (" + Number(info.userRatingCount).toLocaleString() + "개 리뷰)" : ""));
+    }
+    if (info.address) parts.push(info.address);
+    if (parts.length) {
+      metaEl.textContent = parts.join(" · ");
+      metaEl.style.display = "block";
+    }
+  }
+  const gLink = document.getElementById("googleReviewLink");
+  if (gLink && gLink.dataset.pid === p.id && info.googleMapsUri) {
+    gLink.href = info.googleMapsUri;
+  }
+}
 async function loadDetailPhoto(p, imgEl) {
   const key = p.name;
+  if (gInfoCache[key]) {
+    applyGooglePlaceMeta(p, gInfoCache[key]);
+    if (gInfoCache[key].photoUri) {
+      imgEl.src = gInfoCache[key].photoUri;
+      imgEl.style.display = "block";
+      return;
+    }
+  }
   if (photoCache[key] === "NONE") { imgEl.style.display = "none"; return; }
   if (photoCache[key]) { imgEl.src = photoCache[key]; imgEl.style.display = "block"; return; }
   if (p.photo) { photoCache[key] = p.photo; imgEl.src = p.photo; imgEl.style.display = "block"; return; }
 
-  const gUri = await fetchGooglePlacePhoto(p);
-  if (gUri) {
-    photoCache[key] = gUri;
-    if (imgEl.dataset.pid === p.id) { imgEl.src = gUri; imgEl.style.display = "block"; }
-    return;
+  const gInfo = await fetchGooglePlaceInfo(p);
+  if (gInfo) {
+    gInfoCache[key] = gInfo;
+    applyGooglePlaceMeta(p, gInfo);
+    if (gInfo.photoUri) {
+      photoCache[key] = gInfo.photoUri;
+      if (imgEl.dataset.pid === p.id) { imgEl.src = gInfo.photoUri; imgEl.style.display = "block"; }
+      return;
+    }
   }
 
   const cleanName = p.name.replace(/\(.*?\)/g, "").replace(/[·/]/g, " ").trim();
@@ -1459,19 +1532,24 @@ function renderDetail() {
   const mapUrl = (typeof p.lat === "number")
     ? ("https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng)
     : ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name + " " + getCity().querySuffix));
-  const picUrl = "https://search.naver.com/search.naver?where=image&query=" + encodeURIComponent(p.name + " " + (getCity().label === "대부도·자동검색" ? "" : getCity().label));
+  const cityTag = getCity().label === "대부도·자동검색" ? "대부도" : getCity().label;
+  const searchName = (p.origName || p.name).trim();
+  const blogUrl = "https://search.naver.com/search.naver?where=view&query=" + encodeURIComponent(cityTag + " " + searchName + " 후기");
+  const naverMapUrl = "https://map.naver.com/p/search/" + encodeURIComponent(searchName + " " + cityTag);
 
   box.innerHTML = '<img id="detailPhoto" class="detail-photo" data-pid="' + escapeHtml(p.id) + '" alt="' + escapeHtml(p.name) + ' 대표사진" style="display:none;">'
     + '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
     + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
+    + '<div id="detailMeta" class="detail-area" data-pid="' + escapeHtml(p.id) + '" style="display:none;color:#c26a2b;font-weight:700;margin-top:4px;"></div>'
     + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
     + '<div class="detail-btns">'
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
     + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
-    + '<a class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글맵 보기</a>'
-    + '<a class="btn-outline" href="' + picUrl + '" target="_blank" rel="noopener">사진 더 보기</a>'
+    + '<a class="btn-outline" href="' + blogUrl + '" target="_blank" rel="noopener">블로그 후기</a>'
+    + '<a class="btn-outline" href="' + naverMapUrl + '" target="_blank" rel="noopener">네이버 지도</a>'
+    + '<a id="googleReviewLink" data-pid="' + escapeHtml(p.id) + '" class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글 리뷰·지도</a>'
     + ((p.isCustom || p.cat === "custom") ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
     + '</div>'
     + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> ' + escapeHtml(getCity().label) + ' 숙소 · 티켓 · 투어 예약 링크 연결</div>';
