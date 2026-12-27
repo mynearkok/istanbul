@@ -435,13 +435,13 @@
 
   <div class="filters" id="filterBar">
     <button class="chip active" data-filter="all">전체</button>
+    <button class="chip" data-filter="custom">내가 콕 한 곳</button>
     <button class="chip" data-filter="visit">가볼 만한 곳</button>
     <button class="chip" data-filter="must">강력추천</button>
     <button class="chip" data-filter="market">음식점·카페</button>
     <button class="chip" data-filter="exp">체험·야경</button>
     <button class="chip" data-filter="airbnb">숙소·펜션</button>
     <button class="chip" data-filter="near">주변 상가</button>
-    <button class="chip" data-filter="custom">직접 추가</button>
   </div>
 
   <div class="main-grid">
@@ -464,7 +464,7 @@
         <span><i class="dot" style="background:var(--blue)"></i>체험·야경</span>
         <span><i class="dot" style="background:var(--rose)"></i>숙소·투어</span>
         <span><i class="dot" style="background:var(--sage)"></i>주변 상가</span>
-        <span><i class="dot" style="background:var(--purple)"></i>직접 추가</span>
+        <span><i class="dot" style="background:var(--purple)"></i>내가 콕 한 곳</span>
       </div>
     </section>
 
@@ -722,8 +722,8 @@ const BUILTIN_CITIES = {
 };
 
 const CAT_LABEL = {
-  visit: "가볼 만한 곳", market: "시장·먹거리", exp: "체험·야경",
-  airbnb: "숙소·투어", near: "주변 상가", custom: "직접 추가"
+  visit: "가볼 만한 곳", market: "음식점·카페", exp: "체험·야경",
+  airbnb: "숙소·펜션", near: "주변 상가", custom: "내가 콕 한 곳"
 };
 const CAT_COLOR = {
   visit: "#d96b4d", market: "#c98a2e", exp: "#2f7c8e",
