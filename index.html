@@ -431,7 +431,8 @@
 
   <div class="filters" id="filterBar">
     <button class="chip active" data-filter="all">전체</button>
-    <button class="chip" data-filter="visit">대표·다녀온 곳</button>
+    <button class="chip" data-filter="visit">가볼 만한 곳</button>
+    <button class="chip" data-filter="must">강력추천</button>
     <button class="chip" data-filter="market">시장·먹거리</button>
     <button class="chip" data-filter="exp">체험·야경</button>
     <button class="chip" data-filter="airbnb">숙소·투어</button>
@@ -447,7 +448,7 @@
         <svg class="route-svg" id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
       </div>
       <div class="legend">
-        <span><i class="dot" style="background:var(--coral)"></i>대표 명소</span>
+        <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
         <span><i class="dot" style="background:var(--amber)"></i>시장·먹거리</span>
         <span><i class="dot" style="background:var(--blue)"></i>체험·야경</span>
         <span><i class="dot" style="background:var(--rose)"></i>숙소·투어</span>
@@ -588,9 +589,15 @@ const BUILTIN_CITIES = {
 };
 
 const CAT_LABEL = {
-  visit: "대표 명소", market: "시장·먹거리", exp: "체험·야경",
+  visit: "가볼 만한 곳", market: "시장·먹거리", exp: "체험·야경",
   airbnb: "숙소·투어", near: "주변 상가", custom: "직접 추가"
 };
+const MUST_IDS = new Set(["5", "6", "9", "19", "s1", "s4", "s6", "s9"]);
+function matchesFilter(p) {
+  if (currentFilter === "all") return true;
+  if (currentFilter === "must") return MUST_IDS.has(p.id);
+  return p.cat === currentFilter;
+}
 const CAT_COLOR = {
   visit: "#d96b4d", market: "#c98a2e", exp: "#2f7c8e",
   airbnb: "#c75b7a", near: "#588164", custom: "#7c5ba6"
@@ -765,7 +772,7 @@ function renderPins() {
     const rIdx = routeIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     btn.className = "pin cat-" + p.cat
-      + (currentFilter !== "all" && p.cat !== currentFilter && !inRoute ? " hidden" : "")
+      + (!matchesFilter(p) && !inRoute ? " hidden" : "")
       + (selectedId === p.id ? " selected" : "")
       + (inRoute ? " in-route" : "");
     btn.style.left = p.x + "%";
@@ -882,7 +889,7 @@ function renderDetail() {
   const inRoute = rIdx >= 0;
   const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.q);
 
-  box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">' + escapeHtml(p.label) + ' · ' + CAT_LABEL[p.cat] + '</span>'
+  box.innerHTML = '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">' + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
     + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
@@ -919,7 +926,7 @@ function toggleRoute(id) {
 function renderDirectory() {
   const grid = document.getElementById("dirGrid");
   const all = allPlaces();
-  const list = currentFilter === "all" ? all : all.filter(p => p.cat === currentFilter);
+  const list = all.filter(matchesFilter);
   if (!list.length) {
     grid.innerHTML = '<div class="route-empty">이 분류엔 아직 장소가 없어! 직접 추가해 봐.</div>';
     return;
