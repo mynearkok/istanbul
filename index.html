@@ -160,8 +160,8 @@
 
   .pin {
     position: absolute; transform: translate(-50%, -50%);
-    min-width: 24px; height: 24px; padding: 0 5px;
-    border-radius: 999px; border: 2px solid #fffdf9;
+    min-width: 28px; height: 26px; padding: 0 6px;
+    border-radius: 50% 50% 46% 46%; border: 2px solid #fffdf9;
     color: #fffdf9; font-family: inherit;
     font-size: 11px; font-weight: 800; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center;
@@ -169,6 +169,14 @@
     box-shadow: 0 3px 8px rgba(45, 34, 24, 0.28);
     transition: transform 0.14s ease, box-shadow 0.14s ease;
   }
+  .pin::before, .pin::after {
+    content: ""; position: absolute; top: -6px;
+    width: 10px; height: 10px; background: inherit;
+    border: 2px solid #fffdf9; border-bottom: none;
+    border-radius: 3px 3px 0 0; z-index: -1;
+  }
+  .pin::before { left: 1px; transform: rotate(-22deg); border-right: none; }
+  .pin::after { right: 1px; transform: rotate(22deg); border-left: none; }
   .pin.cat-visit { background: var(--coral); }
   .pin.cat-market { background: var(--amber); }
   .pin.cat-exp { background: var(--blue); }
@@ -192,12 +200,21 @@
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
+    position: relative;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 999px; border: 2px solid #fffdf9;
+    border-radius: 50% 50% 46% 46%; border: 2px solid #fffdf9;
     color: #fffdf9; font-family: "Pretendard", sans-serif;
     font-size: 11px; font-weight: 800; line-height: 1;
     box-shadow: 0 3px 8px rgba(45, 34, 24, 0.30);
   }
+  .kok-pin::before, .kok-pin::after {
+    content: ""; position: absolute; top: -6px;
+    width: 10px; height: 10px; background: inherit;
+    border: 2px solid #fffdf9; border-bottom: none;
+    border-radius: 3px 3px 0 0; z-index: -1;
+  }
+  .kok-pin::before { left: 1px; transform: rotate(-22deg); border-right: none; }
+  .kok-pin::after { right: 1px; transform: rotate(22deg); border-left: none; }
   .kok-pin.in-route {
     box-shadow: 0 0 0 3px #ffd166, 0 4px 10px rgba(45, 34, 24, 0.38);
     font-size: 12.5px;
@@ -746,6 +763,29 @@ function matchesFilter(p) {
   if (currentFilter === "must") return MUST_IDS.has(p.id);
   return p.cat === currentFilter;
 }
+let audioCtx = null;
+function playMeow() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.24);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.34);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  } catch (e) {}
+}
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -901,6 +941,7 @@ function renderIllustMap() {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (isPicking) return;
+      playMeow();
       selectedId = p.id;
       renderAll();
       document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -944,6 +985,7 @@ function renderOsmMap() {
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
     m.on("click", () => {
       if (isPicking) return;
+      playMeow();
       selectedId = p.id;
       renderAll();
       document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -1263,6 +1305,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
   input.value = "";
   saveCustomPlaces(city.id, customPlaces);
   saveRoute(city.id, routeIds);
+  playMeow();
   renderAll();
 });
 
