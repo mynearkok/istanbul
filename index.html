@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>MyNear콕 이스탄불 지도</title>
+<meta name="description" content="귀여운 손그림 이스탄불 지도에서 직접 경로를 담고, 구글맵 길찾기까지 한 번에 연결하는 MyNear콕 웹 지도">
+<meta property="og:title" content="MyNear콕 이스탄불 여행 지도">
+<meta property="og:description" content="핀을 눌러 나만의 여행 코스를 만들고 구글맵으로 한 번에 길찾기">
+<meta property="og:image" content="map.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+  :root {
+    --bg: #faf6ef;
+    --surface: #fffdf9;
+    --surface-soft: #f3ece0;
+    --ink: #2c2620;
+    --muted: #6f6457;
+    --line: #e4d9c8;
+    --coral: #d96b4d;
+    --coral-dark: #b85035;
+    --blue: #2f7c8e;
+    --amber: #c98a2e;
+    --rose: #c75b7a;
+    --sage: #588164;
+    --shadow: 0 8px 24px rgba(60, 42, 24, 0.10);
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    line-height: 1.45;
+  }
+  body {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 14px 14px 0;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .brand {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 24px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .brand p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .badge-pill {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #ece3d3;
+    color: #5c4b39;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  /* Filter row */
+  .filters {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    padding: 2px 0 10px;
+    scrollbar-width: none;
+    min-width: 0;
+  }
+  .filters::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .1s, background .15s, border-color .15s;
+  }
+  .chip:active { transform: scale(0.96); }
+  .chip.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fffdf9;
+  }
+
+  /* Main layout */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  @media (min-width: 780px) {
+    .grid {
+      grid-template-columns: 1.25fr 0.75fr;
+      align-items: start;
+    }
+  }
+
+  /* Map Card */
+  .map-card {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    padding: 10px;
+    box-shadow: var(--shadow);
+  }
+  .map-stage {
+    position: relative;
+    width: 100%;
+    border-radius: 13px;
+    overflow: hidden;
+    background: #d8ecf0;
+    user-select: none;
+    touch-action: manipulation;
+  }
+  .map-stage img {
+    display: block;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
+  }
+  .route-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 4px;
+    border-radius: 999px;
+    border: 2px solid #fffdf9;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 7px rgba(40, 28, 16, 0.30);
+    transition: transform .12s ease, opacity .15s ease;
+  }
+  .pin::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  .pin:active { transform: translate(-50%, -50%) scale(0.9); }
+  .pin.cat-visit { background: var(--coral); }
+  .pin.cat-market { background: var(--amber); }
+  .pin.cat-exp { background: var(--blue); }
+  .pin.cat-airbnb { background: var(--rose); }
+  .pin.cat-near { background: var(--sage); }
+  .pin.hidden { display: none; }
+  .pin.selected {
+    transform: translate(-50%, -50%) scale(1.22);
+    z-index: 5;
+    box-shadow: 0 0 0 3px rgba(217, 107, 77, 0.35), 0 4px 12px rgba(40, 28, 16, 0.35);
+  }
+  .pin.in-route {
+    z-index: 6;
+    background: #1f2937 !important;
+    border: 2.5px solid #ffd166;
+    color: #ffd166;
+    min-width: 28px;
+    height: 28px;
+    font-size: 12px;
+    box-shadow: 0 4px 14px rgba(20, 24, 30, 0.45);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 9px;
+    padding: 0 4px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+
+  /* Presets + Route Panel */
+  .panel {
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+  }
+  .panel h2 {
+    margin: 0 0 4px;
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 19px;
+    font-weight: 400;
+  }
+  .panel-sub {
+    margin: 0 0 11px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .preset-btn {
+    min-height: 36px;
+    padding: 6px 11px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: var(--surface-soft);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .preset-btn:active { transform: scale(0.96); }
+  .preset-btn.clear {
+    color: #9c3d2a;
+    background: #fdf1ee;
+    border-color: #f2cdc5;
+  }
+
+  /* Custom Place Input */
+  .custom-add {
+    margin-bottom: 12px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    border: 1.5px dashed var(--line);
+  }
+  .custom-row {
+    display: flex;
+    gap: 6px;
+  }
+  .custom-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 14px;
+  }
+  .custom-input::placeholder { color: var(--muted); }
+  .custom-input:focus {
+    outline: none;
+    border-color: #7c5ba6;
+  }
+  .custom-submit {
+    flex-shrink: 0;
+    min-height: 44px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: #7c5ba6;
+    color: #fffdf9;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .custom-submit:active { transform: scale(0.96); }
+  .custom-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 7px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .pick-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pick-btn.active {
+    background: #7c5ba6;
+    border-color: #7c5ba6;
+    color: #fffdf9;
+  }
+  .map-stage.picking {
+    cursor: crosshair;
+    outline: 3px solid #7c5ba6;
+    outline-offset: 2px;
+  }
+  .pick-banner {
+    display: none;
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+    z-index: 20;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: #7c5ba6;
+    color: #fffdf9;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(45, 34, 24, 0.25);
+    pointer-events: none;
+  }
+  .map-stage.picking .pick-banner { display: block; }
+  .pin.cat-custom { background: #7c5ba6; }
+  .btn-danger {
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid #f2cdc5;
+    background: #fdf1ee;
+    color: #9c3d2a;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .route-empty {
+    padding: 18px 12px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: 13px;
+    text-align: center;
+  }
+  .route-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+  .route-item {
+    display: grid;
+    grid-template-columns: 28px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+  }
+  .step-num {
+    width: 26px; height: 26px;
+    border-radius: 999px;
+    background: #1f2937;
+    color: #ffd166;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-info {
+    min-width: 0;
+  }
+  .step-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .step-area {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .step-actions {
+    display: flex;
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .icon-btn:disabled { opacity: 0.35; cursor: default; }
+  .icon-btn.del { color: #b84432; }
+
+  .gmap-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--coral);
+    color: #fffdf9;
+    font-size: 14.5px;
+    font-weight: 700;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+  }
+  .gmap-btn.disabled {
+    background: #d5cbbd;
+    pointer-events: none;
+  }
+  .gmap-btn:active { background: var(--coral-dark); }
+  .cost-note {
+    margin: 7px 0 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* Place Detail Card */
+  .detail-box {
+    margin-top: 14px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    padding: 15px;
+    box-shadow: var(--shadow);
+  }
+  .detail-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .detail-id {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .detail-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+  }
+  .detail-area {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .detail-desc {
+    margin: 6px 0 12px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .detail-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .btn-primary, .btn-outline {
+    min-height: 44px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    padding: 8px 10px;
+  }
+  .btn-primary {
+    background: var(--ink);
+    color: #fffdf9;
+    border: none;
+  }
+  .btn-primary.in-route {
+    background: #fdf1ee;
+    color: #b84432;
+    border: 1.5px solid #ecc0b6;
+  }
+  .btn-outline {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid var(--line);
+  }
+  .aff-slot {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    background: #f6efe3;
+    border: 1px dashed #c8b69d;
+    font-size: 12.5px;
+    color: #5d4d3a;
+  }
+  .aff-slot strong { color: #3d3124; }
+
+  /* Place Directory */
+  .dir-section {
+    margin-top: 16px;
+  }
+  .dir-section h2 {
+    margin: 0 0 8px;
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 19px;
+    font-weight: 400;
+  }
+  .dir-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  @media (min-width: 640px) {
+    .dir-grid { grid-template-columns: 1fr 1fr; }
+  }
+  .place-row {
+    display: grid;
+    grid-template-columns: 32px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    cursor: pointer;
+    color: var(--ink);
+  }
+  .place-row.active {
+    border-color: var(--coral);
+    background: #fff8f5;
+  }
+  .row-pin {
+    width: 30px; height: 30px;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .row-meta { min-width: 0; }
+  .row-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .row-toggle {
+    min-width: 58px;
+    height: 34px;
+    border-radius: 9px;
+    border: 1.5px solid var(--line);
+    background: var(--surface-soft);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .row-toggle.added {
+    background: #1f2937;
+    border-color: #1f2937;
+    color: #ffd166;
+  }
+
+  /* Monetization Box */
+  .money-card {
+    margin-top: 16px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .money-card h2 {
+    margin: 0 0 6px;
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 18px;
+    font-weight: 400;
+  }
+  .money-items {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  @media (min-width: 640px) {
+    .money-items { grid-template-columns: 1fr 1fr; }
+  }
+  .money-slot {
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: #f6efe3;
+    border: 1px dashed #c8b69d;
+    font-size: 12.5px;
+    color: #5b4c39;
+  }
+  .money-slot strong { display: block; color: var(--ink); margin-bottom: 2px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>MyNear콕 이스탄불</h1>
+      <p>귀여운 손그림 지도 + 직접 짜는 경로 만들기</p>
+    </div>
+    <span class="badge-pill" id="routeCountBadge">경로 0곳</span>
+  </header>
+
+  <div class="filters" role="tablist" aria-label="카테고리 필터">
+    <button class="chip active" data-filter="all">전체 33</button>
+    <button class="chip" data-filter="visit">다녀온 곳</button>
+    <button class="chip" data-filter="market">상가·시장</button>
+    <button class="chip" data-filter="exp">체험</button>
+    <button class="chip" data-filter="airbnb">에어비앤비 4</button>
+    <button class="chip" data-filter="near">근처 상가 A~F</button>
+  </div>
+
+  <div class="grid">
+    <section class="map-card">
+      <div class="map-stage" id="mapStage">
+        <div class="pick-banner">지도에서 놓을 자리를 콕 찍어 봐!</div>
+        <img src="map.png" alt="귀여운 손그림 이스탄불 여행 지도">
+        <svg class="route-svg" id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--coral)"></i>다녀온 곳</span>
+        <span><i class="dot" style="background:var(--amber)"></i>상가·시장</span>
+        <span><i class="dot" style="background:var(--blue)"></i>체험</span>
+        <span><i class="dot" style="background:var(--rose)"></i>에어비앤비</span>
+        <span><i class="dot" style="background:var(--sage)"></i>근처 A~F</span>
+        <span><i class="dot" style="background:#7c5ba6"></i>직접 추가</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>내 경로 만들기</h2>
+      <p class="panel-sub">장소 이름을 직접 적거나, 핀을 눌러 담아 봐.</p>
+
+      <form class="custom-add" id="customAddForm">
+        <div class="custom-row">
+          <input type="text" id="customPlaceInput" class="custom-input" placeholder="직접 입력 (예: 탁심 카페, 호텔명)" maxlength="40" autocomplete="off">
+          <button type="submit" class="custom-submit">+ 추가</button>
+        </div>
+        <div class="custom-hint">
+          <span id="pickCoordText">핀 위치: 지도 가운데 (자동)</span>
+          <button type="button" class="pick-btn" id="pickMapBtn">지도에서 찍기</button>
+        </div>
+      </form>
+
+      <div class="presets">
+        <button class="preset-btn" data-preset="classic">하루 핵심</button>
+        <button class="preset-btn" data-preset="oldtown">구시가지·시장</button>
+        <button class="preset-btn" data-preset="night">야경·먹거리</button>
+        <button class="preset-btn clear" id="clearRouteBtn">비우기</button>
+      </div>
+
+      <div id="routeTray"></div>
+
+      <a id="gmapLink" class="gmap-btn disabled" href="https://www.google.com/maps/search/?api=1&query=Istanbul" target="_blank" rel="noopener">
+        구글맵으로 한 번에 길찾기
+      </a>
+      <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
+      <p id="shareMsg" class="share-msg" aria-live="polite"></p>
+      <p class="cost-note">각자 브라우저에 자동 저장 · 외부 구글맵 링크라 API 요금 0원</p>
+    </aside>
+  </div>
+
+  <section class="detail-box" id="detailBox" aria-live="polite"></section>
+
+  <section class="dir-section">
+    <h2>장소 목록 (누르면 상세·담기)</h2>
+    <div class="dir-grid" id="dirGrid"></div>
+  </section>
+
+  <section class="money-card">
+    <h2>수익화 연결 자리 (판매용 샘플)</h2>
+    <div class="money-items">
+      <div class="money-slot">
+        <strong>마이리얼트립 호텔 제휴 링크 자리</strong>
+        술탄아흐메트·탁심 숙소 예약 링크 연결 (한국 계좌 정산 가능)
+      </div>
+      <div class="money-slot">
+        <strong>클룩 티켓 제휴 링크 자리</strong>
+        아야소피아 패스트트랙 · 지하저수지 · 보스포루스 크루즈 연결
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const PLACES = [
+  { id: "1", label: "1", cat: "visit", area: "숙소 · 파티흐", name: "숙소 조식 · 테라스", x: 26, y: 78, q: "Sultanahmet Terrace Hotel Istanbul", desc: "하루를 시작하던 숙소 테라스. 조식 먹으면서 이스탄불 풍경을 내려다보는 자리야." },
+  { id: "2", label: "2", cat: "exp", area: "신시가지 · 탁심", name: "탁심 광장 비둘기", x: 51, y: 26, q: "Taksim Square Istanbul", desc: "이스탄불 신시가지의 중심 광장. 공화국 기념탑 주변으로 비둘기가 몰려드는 곳이야." },
+  { id: "3", label: "3", cat: "exp", area: "신시가지 · 이스티클랄", name: "빨간 트램 · 이스티클랄 거리", x: 49, y: 31.5, q: "Istiklal Street Istanbul", desc: "탁심에서 튀넬까지 1.4km 보행자 거리 한가운데를 달리는 노스탤지어 트램. '이스탄불의 명동'이라 불려." },
+  { id: "4", label: "4", cat: "exp", area: "구시가지 골목", name: "길고양이", x: 13.5, y: 49.5, q: "Fatih Istanbul", desc: "이스탄불은 길고양이의 도시. 거리 곳곳에 사료와 물그릇이 놓여 있고 사람들이 챙겨줘." },
+  { id: "5", label: "5", cat: "visit", area: "술탄아흐메트", name: "블루모스크 (술탄 아흐메트 모스크)", x: 38.5, y: 74, q: "Blue Mosque Istanbul", desc: "1616년 완공된 오스만 건축의 걸작. 여섯 개 첨탑과 내부 푸른 이즈니크 타일이 유명하고 아야소피아 바로 맞은편이야." },
+  { id: "6", label: "6", cat: "visit", area: "술탄아흐메트", name: "아야소피아 외부", x: 30, y: 66.5, q: "Hagia Sophia Istanbul", desc: "537년 동로마 대성당으로 지어져 모스크·박물관을 거쳐 다시 모스크가 된 건물. 거대한 돔과 첨탑이 압권이야." },
+  { id: "7", label: "7", cat: "visit", area: "술탄아흐메트", name: "아야소피아 내부", x: 33.5, y: 64.5, q: "Hagia Sophia Grand Mosque Istanbul", desc: "기독교 모자이크와 이슬람 서예가 한 공간에 공존하는 내부. 돔 아래로 빛이 쏟아지는 장면이 인상적이야." },
+  { id: "8", label: "8", cat: "visit", area: "술탄아흐메트", name: "지하저수지 메두사 머리", x: 25, y: 69, q: "Basilica Cistern Istanbul", desc: "6세기 비잔틴 시대 지하 물 저장고 '예레바탄 사라이'. 기둥 336개 맨 안쪽 메두사 머리 조각이 하이라이트야." },
+  { id: "9", label: "9", cat: "market", area: "베야지트", name: "그랜드바자르 시장 골목", x: 15.5, y: 58.5, q: "Grand Bazaar Istanbul", desc: "1461년 문을 연 세계 최대 실내 시장 중 하나. 4,000개가 넘는 상점이 아치형 통로에 이어져 있어. 일요일은 휴무야." },
+  { id: "10", label: "10", cat: "market", area: "베야지트", name: "향신료 가게", x: 19, y: 56.5, q: "Grand Bazaar Spice Shop Istanbul", desc: "색색의 향신료를 산처럼 쌓아 파는 가게들. 사프란·수막·건고추 가루 냄새가 골목에 가득해." },
+  { id: "11", label: "11", cat: "market", area: "베야지트", name: "과자 · 디저트 가게", x: 21.5, y: 59, q: "Grand Bazaar Baklava Istanbul", desc: "바클라바와 로쿰을 산처럼 쌓아 파는 디저트 가게. 시식 권유가 끊이지 않아." },
+  { id: "12", label: "12", cat: "market", area: "베야지트", name: "그릇 · 도자기 가게", x: 13.5, y: 62, q: "Grand Bazaar Ceramics Istanbul", desc: "이즈니크 타일 무늬 접시와 그릇이 벽면을 가득 채운 가게. 깨질까 봐 망설여지는 기념품 1순위야." },
+  { id: "13", label: "13", cat: "market", area: "베야지트", name: "조명 가게", x: 17.5, y: 62.5, q: "Grand Bazaar Mosaic Lamp Istanbul", desc: "모자이크 유리 램프가 천장 가득 매달린 가게. 그랜드바자르에서 사진이 제일 잘 나오는 곳 중 하나야." },
+  { id: "14", label: "14", cat: "market", area: "베야지트", name: "터키쉬 딜라이트", x: 20, y: 62, q: "Grand Bazaar Turkish Delight Istanbul", desc: "로쿰이라 불리는 쫀득한 터키 전통 과자. 장미·피스타치오·석류 맛이 대표적이야." },
+  { id: "15", label: "15", cat: "visit", area: "베야지트", name: "시장 돔 지붕", x: 17, y: 55.5, q: "Grand Bazaar Roof Istanbul", desc: "위에서 보면 작은 돔 지붕이 촘촘히 이어진 모습. 손그림 지도에서도 돔이 모인 건물이 바로 여기야." },
+  { id: "16", label: "16", cat: "exp", area: "베야지트", name: "시장 눈탱이 체험", x: 14, y: 65, q: "Grand Bazaar Istanbul", desc: "그랜드바자르는 흥정이 기본인 시장. 처음 부르는 가격은 관광객 가격이라 꼭 흥정해야 해." },
+  { id: "17", label: "17", cat: "exp", area: "금각만", name: "귀가길 버스", x: 27, y: 51, q: "Eminonu Bus Stop Istanbul", desc: "구시가지와 신시가지를 잇는 다리 위를 버스로 건너는 길. 차창으로 금각만과 항구가 보여." },
+  { id: "18", label: "18", cat: "exp", area: "금각만", name: "갈라타다리 낚시꾼", x: 34, y: 52.5, q: "Galata Bridge Istanbul", desc: "다리 위 난간에 낚시꾼이 줄지어 서서 금각만으로 낚싯줄을 드리우는 이스탄불 대표 풍경이야." },
+  { id: "19", label: "19", cat: "exp", area: "에미뇌뉘 선착장", name: "고등어케밥 먹기", x: 32.5, y: 58, q: "Eminonu Balik Ekmek Istanbul", desc: "구운 고등어를 바게트 빵에 양파·채소와 끼워 먹는 길거리 음식 '발륵 에크멕'. 에미뇌뉘 선착장이 명소야." },
+  { id: "20", label: "20", cat: "market", area: "금각만", name: "다리 아래 식당가", x: 36.5, y: 54.5, q: "Galata Bridge Restaurants Istanbul", desc: "다리 아래층 해산물 식당가. 물 위에서 먹는 기분이지만 호객이 세고 가격은 비싼 편이야." },
+  { id: "21", label: "21", cat: "visit", area: "금각만", name: "항구 터키 깃발과 배", x: 46, y: 52.5, q: "Eminonu Ferry Terminal Istanbul", desc: "에미뇌뉘·카라쿄이 항구에 페리와 유람선이 오가고 배마다 터키 깃발이 펄럭여." },
+  { id: "22", label: "22", cat: "exp", area: "술탄아흐메트", name: "아야소피아 야경", x: 35, y: 69, q: "Hagia Sophia Square Night Istanbul", desc: "해가 지면 조명을 받은 돔과 첨탑이 밤하늘에 떠올라. 낮이랑 완전히 다른 얼굴이야." },
+  { id: "23", label: "23", cat: "visit", area: "숙소 · 파티흐", name: "숙소 앞 호텔 거리", x: 22, y: 74.5, q: "Fatih Hotel Street Istanbul", desc: "숙소로 돌아오는 길 호텔 앞 거리 풍경. 여행의 하루가 시작되고 끝나는 자리야." },
+  { id: "24", label: "24", cat: "airbnb", area: "파티흐 (Airbnb)", name: "부티크 호텔 (에어비앤비 숙소)", x: 31, y: 77, q: "Fatih Boutique Hotel Istanbul", desc: "에어비앤비로 잡은 파티흐 부티크 호텔. 기록 평점 ★4.29. 구시가지랑 가까워 베이스캠프였어." },
+  { id: "25", label: "25", cat: "airbnb", area: "파티흐 (Airbnb)", name: "세그웨이 아침 산책", x: 43, y: 69.5, q: "Sultanahmet Square Istanbul", desc: "에어비앤비 체험으로 한 세그웨이 아침 산책. 기록 평점 ★4.97. 넓은 구시가지를 편하게 둘러보는 체험이야." },
+  { id: "26", label: "26", cat: "airbnb", area: "카디쾨이 · 아시아", name: "메제 요리 워크숍", x: 83, y: 67, q: "Kadikoy Istanbul", desc: "보스포루스 건너 아시아 쪽 카디쾨이에서 한 터키 음식 만들기 체험. 기록 평점 ★4.79." },
+  { id: "27", label: "27", cat: "airbnb", area: "파티흐 (Airbnb)", name: "맞춤 프라이빗 투어", x: 46, y: 62.5, q: "Topkapi Palace Istanbul", desc: "원하는 곳 위주로 가이드와 둘러보는 프라이빗 투어. 기록 평점 ★4.97." },
+  { id: "A", label: "A", cat: "near", area: "신시가지 (근처)", name: "이스티클랄 거리 상가", x: 43.5, y: 34, q: "Istiklal Caddesi Shops Istanbul", desc: "트램이 지나는 거리 양쪽으로 옷·디저트·서점·카페가 이어지는 최대 쇼핑 거리야." },
+  { id: "B", label: "B", cat: "near", area: "베야지트 (근처)", name: "이집션 바자르 (향신료시장)", x: 28, y: 58.5, q: "Egyptian Bazaar Istanbul", desc: "그랜드바자르보다 작고 식품 위주라 로쿰·향신료·차 사기 좋아. 정찰제로 유명한 31번집이 여기 있어." },
+  { id: "C", label: "C", cat: "near", area: "베야지트 (근처)", name: "그랜드바자르 주변 상가 골목", x: 11.5, y: 60.5, q: "Mahmutpasa Bazaar Istanbul", desc: "현지인 상대 가게가 많아 시장 안보다 가격이 착한 편인 주변 상가 골목들이야." },
+  { id: "D", label: "D", cat: "near", area: "에미뇌뉘 (근처)", name: "에미뇌뉘 선착장 상가", x: 35.5, y: 58.5, q: "Eminonu Pier Istanbul", desc: "선착장 주변으로 고등어케밥 배·기념품 가게·환전소가 모인 항구 상가야." },
+  { id: "E", label: "E", cat: "near", area: "금각만 북쪽 (근처)", name: "카라쿄이 상가 · 카페 거리", x: 39, y: 41.5, q: "Galata Tower Karakoy Istanbul", desc: "갈라타타워·카라쿄이 쪽 카페와 디저트 가게 거리. 에민 아저씨 고등어케밥도 이 근처야." },
+  { id: "F", label: "F", cat: "near", area: "술탄아흐메트 (근처)", name: "술탄아흐메트 기념품 상가", x: 34.5, y: 71, q: "Sultanahmet Souvenir Shop Istanbul", desc: "블루모스크와 아야소피아 사이 거리 양쪽 기념품·카펫·도자기 상가들이야." }
+];
+
+const CAT_LABEL = {
+  visit: "다녀온 곳",
+  market: "상가·시장",
+  exp: "체험",
+  airbnb: "에어비앤비",
+  near: "근처 상가",
+  custom: "직접 추가"
+};
+const CAT_COLOR = {
+  visit: "#d96b4d",
+  market: "#c98a2e",
+  exp: "#2f7c8e",
+  airbnb: "#c75b7a",
+  near: "#588164",
+  custom: "#7c5ba6"
+};
+
+const PRESETS = {
+  classic: ["3", "E", "18", "19", "6", "5"],
+  oldtown: ["6", "8", "5", "9", "B", "19"],
+  night: ["E", "18", "19", "21", "22", "26"]
+};
+
+const STORAGE_KEY = "mynearkok_istanbul_route_v1";
+const CUSTOM_KEY = "mynearkok_istanbul_custom_places_v1";
+
+function loadCustomPlaces() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) return arr.filter(p => p && p.id && p.name);
+  } catch (e) {}
+  return [];
+}
+
+let customPlaces = loadCustomPlaces();
+let pendingCoord = null;
+let isPicking = false;
+
+function allPlaces() {
+  return PLACES.concat(customPlaces);
+}
+
+function saveCustomPlaces() {
+  try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customPlaces)); } catch (e) {}
+}
+
+function loadRoute() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return ["6", "5", "9", "19"];
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) return arr.filter(id => allPlaces().some(p => p.id === id));
+  } catch (e) {}
+  return ["6", "5", "9", "19"];
+}
+
+let routeIds = loadRoute();
+let currentFilter = "all";
+let selectedId = "6";
+
+function saveRoute() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(routeIds)); } catch (e) {}
+}
+
+function getPlace(id) {
+  return allPlaces().find(p => p.id === id);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function renderPins() {
+  const stage = document.getElementById("mapStage");
+  stage.classList.toggle("picking", isPicking);
+  stage.querySelectorAll(".pin").forEach(el => el.remove());
+
+  allPlaces().forEach(p => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const rIdx = routeIds.indexOf(p.id);
+    const inRoute = rIdx >= 0;
+    btn.className = "pin cat-" + p.cat
+      + (currentFilter !== "all" && p.cat !== currentFilter && !inRoute ? " hidden" : "")
+      + (selectedId === p.id ? " selected" : "")
+      + (inRoute ? " in-route" : "");
+    btn.style.left = p.x + "%";
+    btn.style.top = p.y + "%";
+    btn.textContent = inRoute ? String(rIdx + 1) : p.label;
+    btn.setAttribute("aria-label", p.name);
+    btn.addEventListener("click", () => {
+      selectedId = p.id;
+      renderAll();
+      document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    stage.appendChild(btn);
+  });
+
+  // Draw SVG route line
+  const svg = document.getElementById("routeSvg");
+  svg.innerHTML = "";
+  if (routeIds.length >= 2) {
+    const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
+    const d = pts.map((p, i) => (i === 0 ? "M " : "L ") + p.x + " " + p.y).join(" ");
+    const bgLine = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    bgLine.setAttribute("d", d);
+    bgLine.setAttribute("fill", "none");
+    bgLine.setAttribute("stroke", "rgba(255,253,249,0.9)");
+    bgLine.setAttribute("stroke-width", "1.6");
+    bgLine.setAttribute("stroke-linecap", "round");
+    bgLine.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(bgLine);
+
+    const fgLine = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    fgLine.setAttribute("d", d);
+    fgLine.setAttribute("fill", "none");
+    fgLine.setAttribute("stroke", "#1f2937");
+    fgLine.setAttribute("stroke-width", "0.85");
+    fgLine.setAttribute("stroke-dasharray", "2 1.6");
+    fgLine.setAttribute("stroke-linecap", "round");
+    fgLine.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(fgLine);
+  }
+}
+
+function renderRouteTray() {
+  const badge = document.getElementById("routeCountBadge");
+  badge.textContent = "경로 " + routeIds.length + "곳";
+
+  const tray = document.getElementById("routeTray");
+  if (routeIds.length === 0) {
+    tray.innerHTML = '<div class="route-empty">지도 핀을 눌러 <strong>[경로에 담기]</strong>를 하면<br>여기에 순서대로 선이 그려져!</div>';
+  } else {
+    tray.innerHTML = '<div class="route-list">' + routeIds.map((id, i) => {
+      const p = getPlace(id);
+      if (!p) return "";
+      return '<div class="route-item">'
+        + '<span class="step-num">' + (i + 1) + '</span>'
+        + '<div class="step-info">'
+        + '<div class="step-title">' + escapeHtml(p.name) + '</div>'
+        + '<div class="step-area">' + escapeHtml(p.area) + '</div>'
+        + '</div>'
+        + '<div class="step-actions">'
+        + '<button class="icon-btn" data-move="up" data-idx="' + i + '"' + (i === 0 ? " disabled" : "") + '>▲</button>'
+        + '<button class="icon-btn" data-move="down" data-idx="' + i + '"' + (i === routeIds.length - 1 ? " disabled" : "") + '>▼</button>'
+        + '<button class="icon-btn del" data-del="' + i + '">✕</button>'
+        + '</div></div>';
+    }).join("") + '</div>';
+
+    tray.querySelectorAll("[data-move]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        const dir = btn.dataset.move === "up" ? -1 : 1;
+        const target = idx + dir;
+        if (target < 0 || target >= routeIds.length) return;
+        const tmp = routeIds[idx];
+        routeIds[idx] = routeIds[target];
+        routeIds[target] = tmp;
+        saveRoute();
+        renderAll();
+      });
+    });
+    tray.querySelectorAll("[data-del]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        routeIds.splice(Number(btn.dataset.del), 1);
+        saveRoute();
+        renderAll();
+      });
+    });
+  }
+
+  const gmap = document.getElementById("gmapLink");
+  if (routeIds.length === 0) {
+    gmap.classList.add("disabled");
+    gmap.href = "https://www.google.com/maps/search/?api=1&query=Istanbul";
+  } else if (routeIds.length === 1) {
+    const p = getPlace(routeIds[0]);
+    gmap.classList.remove("disabled");
+    gmap.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.q);
+  } else {
+    const pts = routeIds.map(id => getPlace(id));
+    const origin = encodeURIComponent(pts[0].q);
+    const dest = encodeURIComponent(pts[pts.length - 1].q);
+    const mids = pts.slice(1, -1).map(p => encodeURIComponent(p.q)).join("|");
+    gmap.classList.remove("disabled");
+    gmap.href = "https://www.google.com/maps/dir/?api=1&origin=" + origin + "&destination=" + dest
+      + (mids ? "&waypoints=" + mids : "") + "&travelmode=walking";
+  }
+}
+
+function renderDetail() {
+  const p = getPlace(selectedId) || PLACES[0];
+  const rIdx = routeIds.indexOf(p.id);
+  const inRoute = rIdx >= 0;
+  const mapUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.q);
+
+  const box = document.getElementById("detailBox");
+  box.innerHTML = '<div class="detail-head"><div>'
+    + '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">' + p.label + ' · ' + CAT_LABEL[p.cat] + '</span>'
+    + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
+    + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · 내 경로 " + (rIdx + 1) + "번째" : "") + '</div>'
+    + '</div></div>'
+    + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
+    + '<div class="detail-btns">'
+    + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
+    + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
+    + '<a class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글맵 보기</a>'
+    + (p.cat === "custom" ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
+    + '</div>'
+    + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> '
+    + (p.cat === "airbnb" ? "마이리얼트립 숙소/투어 링크 연결 자리" : "클룩 티켓 · 마이리얼트립 제휴 링크 연결 자리")
+    + '</div>';
+
+  document.getElementById("toggleRouteBtn").addEventListener("click", () => {
+    toggleRoute(p.id);
+  });
+  const delBtn = document.getElementById("deleteCustomBtn");
+  if (delBtn) {
+    delBtn.addEventListener("click", () => {
+      customPlaces = customPlaces.filter(c => c.id !== p.id);
+      routeIds = routeIds.filter(id => id !== p.id);
+      selectedId = routeIds[0] || "6";
+      saveCustomPlaces();
+      saveRoute();
+      renderAll();
+    });
+  }
+}
+
+function toggleRoute(id) {
+  const idx = routeIds.indexOf(id);
+  if (idx >= 0) {
+    routeIds.splice(idx, 1);
+  } else {
+    routeIds.push(id);
+  }
+  saveRoute();
+  renderAll();
+}
+
+function renderDirectory() {
+  const grid = document.getElementById("dirGrid");
+  const all = allPlaces();
+  const list = currentFilter === "all" ? all : all.filter(p => p.cat === currentFilter);
+  grid.innerHTML = list.map(p => {
+    const rIdx = routeIds.indexOf(p.id);
+    const inRoute = rIdx >= 0;
+    return '<div class="place-row' + (selectedId === p.id ? " active" : "") + '" data-select="' + p.id + '">'
+      + '<span class="row-pin" style="background:' + CAT_COLOR[p.cat] + '">' + escapeHtml(p.label) + '</span>'
+      + '<div class="row-meta">'
+      + '<div class="row-name">' + escapeHtml(p.name) + '</div>'
+      + '<div class="row-sub">' + escapeHtml(p.area) + '</div>'
+      + '</div>'
+      + '<button type="button" class="row-toggle' + (inRoute ? " added" : "") + '" data-toggle="' + p.id + '">'
+      + (inRoute ? (rIdx + 1) + "번 ✓" : "+ 담기")
+      + '</button></div>';
+  }).join("");
+
+  grid.querySelectorAll("[data-select]").forEach(row => {
+    row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-toggle]")) return;
+      selectedId = row.dataset.select;
+      renderAll();
+      document.getElementById("mapStage").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+  grid.querySelectorAll("[data-toggle]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectedId = btn.dataset.toggle;
+      toggleRoute(btn.dataset.toggle);
+    });
+  });
+}
+
+function renderAll() {
+  renderPins();
+  renderRouteTray();
+  renderDetail();
+  renderDirectory();
+}
+
+document.querySelectorAll(".chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    currentFilter = chip.dataset.filter;
+    renderAll();
+  });
+});
+
+document.querySelectorAll(".preset-btn[data-preset]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    routeIds = PRESETS[btn.dataset.preset].slice();
+    selectedId = routeIds[0];
+    saveRoute();
+    renderAll();
+  });
+});
+
+document.getElementById("clearRouteBtn").addEventListener("click", () => {
+  routeIds = [];
+  saveRoute();
+  renderAll();
+});
+
+const pickBtn = document.getElementById("pickMapBtn");
+const pickCoordText = document.getElementById("pickCoordText");
+const mapStage = document.getElementById("mapStage");
+
+pickBtn.addEventListener("click", () => {
+  isPicking = !isPicking;
+  pickBtn.classList.toggle("active", isPicking);
+  pickBtn.textContent = isPicking ? "찍기 취소" : "지도에서 찍기";
+  if (isPicking) {
+    pickCoordText.textContent = "지도를 눌러 놓을 자리를 선택해!";
+    mapStage.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else {
+    pickCoordText.textContent = pendingCoord
+      ? "핀 위치: 직접 찍음 (" + Math.round(pendingCoord.x) + "%, " + Math.round(pendingCoord.y) + "%)"
+      : "핀 위치: 지도 가운데 (자동)";
+  }
+  renderPins();
+});
+
+mapStage.addEventListener("click", (e) => {
+  if (!isPicking) return;
+  if (e.target.closest(".pin")) return;
+  const rect = mapStage.getBoundingClientRect();
+  const x = Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100));
+  const y = Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100));
+  pendingCoord = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  isPicking = false;
+  pickBtn.classList.remove("active");
+  pickBtn.textContent = "위치 다시 찍기";
+  pickCoordText.textContent = "핀 위치: 찍음 (" + Math.round(pendingCoord.x) + "%, " + Math.round(pendingCoord.y) + "%)";
+  renderPins();
+  document.getElementById("customPlaceInput").focus();
+});
+
+document.getElementById("customAddForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = document.getElementById("customPlaceInput");
+  const name = input.value.trim();
+  if (!name) {
+    input.focus();
+    return;
+  }
+  const idx = customPlaces.length + 1;
+  const jitterX = (idx * 7) % 18 - 9;
+  const jitterY = (idx * 5) % 14 - 7;
+  const coord = pendingCoord || { x: Math.round((50 + jitterX) * 10) / 10, y: Math.round((50 + jitterY) * 10) / 10 };
+  const newPlace = {
+    id: "custom_" + Date.now(),
+    label: "★",
+    cat: "custom",
+    area: "직접 입력",
+    name: name,
+    x: coord.x,
+    y: coord.y,
+    q: name + " Istanbul",
+    desc: "직접 입력해 경로에 추가한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]에서 바로 열려."
+  };
+  customPlaces.push(newPlace);
+  routeIds.push(newPlace.id);
+  selectedId = newPlace.id;
+  pendingCoord = null;
+  isPicking = false;
+  pickBtn.classList.remove("active");
+  pickBtn.textContent = "지도에서 찍기";
+  pickCoordText.textContent = "추가됐어! 또 넣거나 지도에서 찍어도 돼.";
+  input.value = "";
+  saveCustomPlaces();
+  saveRoute();
+  renderAll();
+});
+
+// Load shared route from URL hash if present (#r=...)
+(function loadFromHash() {
+  try {
+    const h = location.hash || "";
+    const m = h.match(/#r=([^&]+)/);
+    if (!m) return;
+    const decoded = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+    if (decoded && Array.isArray(decoded.c)) {
+      decoded.c.forEach(cp => {
+        if (cp && cp.id && cp.name && !customPlaces.some(x => x.id === cp.id)) {
+          customPlaces.push(cp);
+        }
+      });
+      saveCustomPlaces();
+    }
+    if (decoded && Array.isArray(decoded.r)) {
+      const valid = decoded.r.filter(id => allPlaces().some(p => p.id === id));
+      if (valid.length) {
+        routeIds = valid;
+        selectedId = valid[0];
+        saveRoute();
+      }
+    }
+  } catch (e) {}
+})();
+
+document.getElementById("shareRouteBtn").addEventListener("click", async () => {
+  const msg = document.getElementById("shareMsg");
+  const usedCustom = customPlaces.filter(p => routeIds.includes(p.id));
+  const payload = { r: routeIds, c: usedCustom };
+  let url = location.href.split("#")[0];
+  try {
+    const encoded = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
+    url = url + "#r=" + encoded;
+  } catch (e) {}
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    msg.textContent = "링크 복사됐어! 카톡에 붙여 넣으면 이 경로 그대로 열려.";
+    setTimeout(() => { msg.textContent = ""; }, 3500);
+  } catch (e) {
+    msg.textContent = "주소창 링크를 복사해 줘.";
+  }
+});
+
+renderAll();
+</script>
+</body>
+</html>
