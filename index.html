@@ -399,10 +399,10 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1 id="pageTitle">MyNear콕 이스탄불 지도</h1>
-      <p id="pageSub">귀여운 손그림 지도 5곳 + 나머지 도시는 실제 지도(OSM) 자동 지원!</p>
+      <h1 id="pageTitle">MyNear콕</h1>
+      <p id="pageSub">장소 이름만 적으면 실제 지도에 핀이 자동으로 콕! 찍혀요</p>
     </div>
-    <span class="badge-pill" id="routeCountBadge">이스탄불 · 0곳</span>
+    <span class="badge-pill" id="routeCountBadge">내 여행 · 0곳</span>
   </header>
 
   <nav class="city-bar" id="cityBar" aria-label="여행 도시 선택"></nav>
@@ -454,17 +454,17 @@
     </section>
 
     <aside class="panel">
-      <h2>내 경로 만들기</h2>
-      <p class="panel-sub">핀을 눌러 담거나, 없는 장소는 직접 적어 넣어 봐!</p>
+      <h2>장소 이름만 치면 자동 핀 콕!</h2>
+      <p class="panel-sub">예: <strong>더헤븐CC</strong>, <strong>광장시장</strong>, <strong>도톤보리</strong> — 치자마자 실제 위치에 바로 찍혀!</p>
 
       <form class="custom-add" id="customAddForm">
         <div class="custom-row">
-          <input type="text" id="customPlaceInput" class="custom-input" placeholder="직접 입력 (예: 호텔명, 카페, 맛집)" maxlength="40" autocomplete="off">
-          <button type="submit" class="custom-submit" id="customSubmitBtn">+ 추가</button>
+          <input type="text" id="customPlaceInput" class="custom-input" placeholder="장소 이름 입력 (예: 더헤븐CC, 카페명)" maxlength="40" autocomplete="off">
+          <button type="submit" class="custom-submit" id="customSubmitBtn">콕! 찍기</button>
         </div>
         <div class="custom-hint">
-          <span id="pickCoordText">지도에서 찍으면 원하는 자리에 꽂혀!</span>
-          <button type="button" class="pick-btn" id="pickMapBtn">지도에서 찍기</button>
+          <span id="pickCoordText">이름만 입력하면 실제 위치 자동 검색!</span>
+          <button type="button" class="pick-btn" id="pickMapBtn">직접 찍기</button>
         </div>
       </form>
 
@@ -524,6 +524,13 @@ const KNOWN_COORDS = {
 };
 
 const BUILTIN_CITIES = {
+  myroute: {
+    id: "myroute", mode: "osm", label: "자동 지도(검색)",
+    title: "MyNear콕",
+    sub: "장소 이름만 적으면 실제 지도에 핀이 자동으로 콕! 찍혀요",
+    center: [37.2410, 126.5900], zoom: 11, querySuffix: "",
+    defaultRoute: [], presets: [], places: []
+  },
   istanbul: {
     id: "istanbul", mode: "illust", label: "이스탄불",
     title: "MyNear콕 이스탄불 지도",
@@ -662,7 +669,7 @@ const MUST_IDS = new Set([
 
 const USER_CITIES_KEY = "mynearkok_hybrid_user_cities_v1";
 let userCities = loadUserCities();
-let currentCityId = "istanbul";
+let currentCityId = "myroute";
 let currentFilter = "all";
 let selectedId = null;
 let pendingPos = null; // {x,y} for illust, {lat,lng} for osm
@@ -768,7 +775,7 @@ function syncCityState() {
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
   document.getElementById("pickCoordText").textContent = city.mode === "osm"
-    ? "자동 위치 찾기 · 직접 찍기도 가능"
+    ? "이름만 입력하면 실제 위치 자동 검색!"
     : "지도에서 찍으면 원하는 자리에 꽂혀!";
   document.getElementById("pageTitle").textContent = city.title;
   document.getElementById("pageSub").textContent = city.sub;
@@ -912,9 +919,10 @@ function renderOsmMap() {
     const p = getPlace(id);
     if (p && typeof p.lat === "number") pts.push([p.lat, p.lng]);
   });
-  if (pts.length >= 2) {
+    if (pts.length >= 2) {
     L.polyline(pts, { color: "rgba(255,253,249,0.92)", weight: 7 }).addTo(routeLayer);
     L.polyline(pts, { color: "#1f2937", weight: 3.5, dashArray: "6 8" }).addTo(routeLayer);
+    leafletMap.fitBounds(L.latLngBounds(pts), { padding: [44, 44], maxZoom: 15 });
   }
 
   allPlaces().forEach(p => {
@@ -1219,18 +1227,22 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
     if (pendingPos && typeof pendingPos.lat === "number") {
       np.lat = pendingPos.lat;
       np.lng = pendingPos.lng;
+      leafletMap.panTo([np.lat, np.lng]);
     } else {
       subBtn.disabled = true;
       pickCoordText.textContent = "실제 지도에서 '" + name + "' 위치 찾는 중…";
-      const hit = await geocodePlace(name + " " + city.querySuffix);
+      const q = city.querySuffix ? (name + " " + city.querySuffix) : name;
+      const hit = await geocodePlace(q);
       subBtn.disabled = false;
-      if (hit) { np.lat = hit.lat; np.lng = hit.lng; }
-      else {
-        const c = leafletMap.getCenter();
-        np.lat = c.lat; np.lng = c.lng;
+      if (hit) {
+        np.lat = hit.lat; np.lng = hit.lng;
+        np.area = "자동 검색됨";
+        leafletMap.setView([np.lat, np.lng], Math.max(13, hit.zoom || 13));
+      } else {
+        pickCoordText.textContent = "'" + name + "' 위치를 못 찾았어. 주소를 같이 적거나 [직접 찍기] 써 줘!";
+        return;
       }
     }
-    leafletMap.panTo([np.lat, np.lng]);
   } else {
     if (pendingPos && typeof pendingPos.x === "number") {
       np.x = pendingPos.x; np.y = pendingPos.y;
