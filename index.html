@@ -557,7 +557,11 @@
 
   <section class="trip-start-card" id="tripStartCard">
     <h2>여행, 어디부터 시작할까?</h2>
-    <p class="trip-start-sub">타고 가는 방법과 하차하는 곳부터 정하면, 경로 1번이 딱 거기서 시작돼!</p>
+    <p class="trip-start-sub">한 줄로 편하게 적거나, 아래 버튼으로 콕콕 골라도 돼!</p>
+    <div style="display:flex;gap:6px;margin-bottom:10px;">
+      <input type="text" id="tsQuickInput" class="ts-input" style="flex:1;" placeholder="예: 시모노세키 배타고 가서 2박3일을 하려해" maxlength="80" autocomplete="off">
+      <button type="button" id="tsQuickBtn" style="flex-shrink:0;padding:0 13px;border:0;border-radius:13px;background:#3d2c24;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">자동 채우기</button>
+    </div>
     <label class="ts-label" for="tsDestInput">1. 어디로 떠나?</label>
     <input type="text" id="tsDestInput" class="ts-input" placeholder="예: 시모노세키, 대만, 오사카, 부산, 제주" maxlength="25" autocomplete="off">
     <div class="ts-chips" id="tsDestChips">
@@ -2135,16 +2139,146 @@ function renderTripBriefBar() {
   }
   renderTripBriefBar();
 
+const AUTO_GATEWAY = {
+  "시모노세키": { "배·페리": "시모노세키항", "기차·KTX": "시모노세키역", "비행기": "기타큐슈공항", "대중교통": "시모노세키역" },
+  "대만": { "비행기": "타오위안국제공항", "기차·KTX": "타이베이 메인역", "대중교통": "타이베이 메인역", "배·페리": "지룽항" },
+  "오사카": { "비행기": "간사이국제공항", "기차·KTX": "신오사카역", "대중교통": "난바역", "배·페리": "오사카항 국제페리터미널" },
+  "제주": { "비행기": "제주국제공항", "배·페리": "제주항 연안여객터미널", "대중교통": "제주시외버스터미널" },
+  "부산": { "기차·KTX": "부산역", "비행기": "김해국제공항", "배·페리": "부산항 국제여객터미널", "대중교통": "부산종합버스터미널" },
+  "이스탄불": { "비행기": "이스탄불 공항", "배·페리": "카라쾨이 선착장", "기차·KTX": "시르케지역", "대중교통": "탁심 광장" },
+  "도쿄": { "비행기": "나리타국제공항", "기차·KTX": "도쿄역", "대중교통": "신주쿠역" },
+  "후쿠오카": { "비행기": "후쿠오카공항", "배·페리": "하카타항 국제터미널", "기차·KTX": "하카타역" }
+};
+function guessGateway(dest, trans) {
+  const d = (dest || "").trim();
+  if (!d || !trans || trans === "자차·렌트") return "";
+  for (const k of Object.keys(AUTO_GATEWAY)) {
+    if (d.includes(k) || k.includes(d)) {
+      if (AUTO_GATEWAY[k][trans]) return AUTO_GATEWAY[k][trans];
+    }
+  }
+  if (trans === "비행기") return d + " 공항";
+  if (trans === "배·페리") return d + "항";
+  if (trans === "기차·KTX") return d + "역";
+  if (trans === "대중교통") return d + "역";
+  return "";
+}
+
+  let userEditedStart = false;
+  function autoFillGateway() {
+    if (userEditedStart) return;
+    const tEl = document.querySelector("#tsTransChips .ts-chip.active");
+    const gw = guessGateway(destInput.value, tEl ? tEl.dataset.trans : "");
+    startInput.value = gw;
+  }
+  startInput.addEventListener("input", () => {
+    userEditedStart = startInput.value.trim().length > 0;
+  });
+  destInput.addEventListener("input", () => {
+    userEditedStart = false;
+    autoFillGateway();
+  });
+
+  // One-line natural Korean parser (e.g. "시모노세키 배타고 가서 2박3일을 하려해")
+  const quickInput = document.getElementById("tsQuickInput");
+  const quickBtn = document.getElementById("tsQuickBtn");
+  function parseQuickSentence() {
+    const raw = (quickInput.value || "").trim();
+    if (!raw) return;
+    // 1) Destination
+    const knownDest = ["시모노세키", "대만", "타이베이", "오사카", "제주", "제주도", "부산", "이스탄불", "도쿄", "교토", "후쿠오카", "강릉", "경주", "서울", "파리", "방콕", "신주쿠", "대부도"];
+    let foundDest = knownDest.find(k => raw.includes(k)) || "";
+    if (!foundDest) {
+      const m = raw.match(/^([가-힣A-Za-z]{2,10})/);
+      if (m) foundDest = m[1].replace(/(으로|로|에|에서|까지)$/, "");
+    }
+    if (foundDest) {
+      destInput.value = foundDest === "제주도" ? "제주" : (foundDest === "타이베이" ? "대만" : foundDest);
+      document.querySelectorAll("#tsDestChips .ts-chip").forEach(c => c.classList.toggle("active", c.dataset.dest === destInput.value));
+    }
+    // 2) Transport
+    let foundTrans = "";
+    if (/(배|페리|훼리|선박|유람선)/.test(raw)) foundTrans = "배·페리";
+    else if (/(비행기|항공|공항|플라이트)/.test(raw)) foundTrans = "비행기";
+    else if (/(기차|ktx|KTX|신칸센|열차|전철)/.test(raw)) foundTrans = "기차·KTX";
+    else if (/(자차|차타고|운전|렌트|전기차)/.test(raw)) foundTrans = "자차·렌트";
+    else if (/(버스|대중교통|지하철)/.test(raw)) foundTrans = "대중교통";
+    if (foundTrans) {
+      document.querySelectorAll("#tsTransChips .ts-chip").forEach(c => c.classList.toggle("active", c.dataset.trans === foundTrans));
+    }
+    // 3) Auto-fill arrival gateway!
+    userEditedStart = false;
+    autoFillGateway();
+    // 4) Days
+    let foundDays = "";
+    if (/(당일|하루|반나절)/.test(raw)) foundDays = "당일치기";
+    else if (/(1박|일박)/.test(raw)) foundDays = "1박2일";
+    else if (/(2박|3박|4박|이박|삼박|사박|일주일)/.test(raw)) foundDays = "2박3일+";
+    if (foundDays) {
+      document.querySelectorAll("#tsDaysChips .ts-chip").forEach(c => c.classList.toggle("active", c.dataset.days === foundDays));
+    }
+    // 5) Companion
+    let foundWho = "";
+    if (/(혼자|나홀로|솔로)/.test(raw)) foundWho = "혼자";
+    else if (/(둘이|둘|언니|친구랑|남친|여친|커플|부부|남편|아내|엄마랑)/.test(raw)) foundWho = "둘이";
+    else if (/(가족|아이들|애들|부모님|식구|단체)/.test(raw)) foundWho = "가족·친구";
+    if (foundWho) {
+      document.querySelectorAll("#tsWhoChips .ts-chip").forEach(c => c.classList.toggle("active", c.dataset.who === foundWho));
+    }
+    // 6) Vibes
+    const vibeMap = [
+      { re: /(맛집|먹거리|초밥|스시|식당|음식|포장마차|야시장|로컬)/, vibe: "맛집·로컬" },
+      { re: /(카페|커피|디저트|빵집)/, vibe: "카페" },
+      { re: /(온천|노천|스파|휴양|힐링)/, vibe: "온천·휴양" },
+      { re: /(명소|관광|사진|바다|전망|구경)/, vibe: "명소·사진" },
+      { re: /(야경|체험|공연|타워|쇼핑|상가)/, vibe: "체험·야경" },
+      { re: /(숙소|호텔|펜션|리조트|잠|1박)/, vibe: "숙소·펜션" }
+    ];
+    vibeMap.forEach(vm => {
+      if (vm.re.test(raw)) {
+        const chip = document.querySelector('#tsVibeChips [data-vibe="' + vm.vibe + '"]');
+        if (chip) chip.classList.add("active");
+      }
+    });
+    const parts = [];
+    if (destInput.value) parts.push(destInput.value);
+    if (foundTrans) parts.push(foundTrans);
+    if (startInput.value) parts.push("하차:" + startInput.value);
+    if (foundDays) parts.push(foundDays);
+    if (foundWho) parts.push(foundWho);
+    const missing = [];
+    if (!destInput.value) missing.push("어디로 가는지");
+    if (!foundTrans) missing.push("무얼 타고 가는지");
+    if (!foundDays) missing.push("며칠 일정인지");
+    if (!foundWho) missing.push("누구랑 가는지");
+    const pickedVibes = document.querySelectorAll("#tsVibeChips .ts-chip.active").length;
+    if (!pickedVibes) missing.push("뭐 하고 싶은지(맛집·온천·명소 등)");
+    if (missing.length) {
+      msg.textContent = "좋아! " + (parts.length ? (parts.join(" · ") + " 확인했어. ") : "")
+        + missing.join(", ") + "만 아래에서 골라 줘!";
+    } else {
+      msg.textContent = "완벽해! (" + parts.join(" · ") + ") 바로 [내 여행 지도 콕! 시작하기] 눌러 줘!";
+    }
+  }
+  quickBtn.addEventListener("click", parseQuickSentence);
+  quickInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); parseQuickSentence(); }
+  });
+
   document.querySelectorAll("#tsDestChips [data-dest]").forEach(btn => {
     btn.addEventListener("click", () => {
       destInput.value = btn.dataset.dest;
       document.querySelectorAll("#tsDestChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
       msg.textContent = "";
+      userEditedStart = false;
+      autoFillGateway();
     });
   });
   document.querySelectorAll("#tsTransChips [data-trans]").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#tsTransChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+      userEditedStart = false;
+      autoFillGateway();
     });
   });
   document.querySelectorAll("#tsVibeChips [data-vibe]").forEach(btn => {
@@ -2180,7 +2314,7 @@ function renderTripBriefBar() {
     }
     const transEl = document.querySelector("#tsTransChips .ts-chip.active");
     const transport = transEl ? transEl.dataset.trans : "";
-    const startPoint = startInput.value.trim();
+    const startPoint = startInput.value.trim() || guessGateway(dest, transport);
     const vibeEls = Array.from(document.querySelectorAll("#tsVibeChips .ts-chip.active"));
     const vibes = vibeEls.map(el => el.dataset.vibe);
     const cats = Array.from(new Set(vibeEls.map(el => el.dataset.cat).filter(Boolean)));
