@@ -521,6 +521,30 @@ const KNOWN_COORDS = {
 };
 
 const BUILTIN_CITIES = {
+  daebudo_art: {
+    id: "daebudo_art", mode: "illust", label: "대부도(손그림)", img: "map-daebudo.png",
+    title: "MyNear콕 대부도 관광안내도",
+    sub: "안산시 공식 관광안내도 참고 · 실제 대표 건물과 풍경을 담은 손그림 지도",
+    querySuffix: "대부도 안산",
+    defaultRoute: ["da1", "da2", "da3", "da4"],
+    presets: [
+      { key: "core", label: "하루 핵심", ids: ["da1", "da2", "da3", "da4"] },
+      { key: "sunset", label: "노을·바다", ids: ["da5", "da4", "da3", "da10"] },
+      { key: "drive", label: "드라이브", ids: ["da7", "da6", "da9", "da8"] }
+    ],
+    places: [
+      { id: "da1", label: "1", cat: "visit", x: 24, y: 52, area: "대부남동", name: "더헤븐CC", desc: "서해 바다가 시원하게 내려다보이는 대부도 대표 해안 골프장. 노을 뷰가 끝내줘." },
+      { id: "da2", label: "2", cat: "exp", x: 30, y: 74, area: "대부동", name: "유리섬박물관", desc: "유리 돔 전시·시연·체험과 야외 조각공원이 어우러진 실내외 나들이 명소야." },
+      { id: "da3", label: "3", cat: "visit", x: 50, y: 72, area: "대부동 · 탄도", name: "탄도항", desc: "썰물 때 바닷길이 열리는 대부도 대표 노을·어선 풍경 스팟이야." },
+      { id: "da4", label: "4", cat: "visit", x: 83, y: 62, area: "대부동 · 탄도", name: "누에섬 등대전망대", desc: "빨간 등대와 풍력발전기 3기가 어우러진 대표 포토존이야." },
+      { id: "da5", label: "5", cat: "visit", x: 16, y: 17, area: "대부동 · 구봉도", name: "구봉도 낙조전망대", desc: "할배바위·할매바위 사이로 떨어지는 서해 낙조가 절경이야." },
+      { id: "da6", label: "6", cat: "market", x: 55, y: 29, area: "대부북동", name: "방아머리 해변·먹거리", desc: "바지락 칼국수·해물파전·바다뷰 카페가 쭉 늘어선 대부도 먹거리 중심이야." },
+      { id: "da7", label: "7", cat: "exp", x: 59, y: 12, area: "시화방조제", name: "시화나래 달 전망대", desc: "높이 75m 시화호·서해 360도 전망대와 유리 스카이워크 명소야." },
+      { id: "da8", label: "8", cat: "airbnb", x: 61, y: 52, area: "대부동", name: "대부도 펜션시티", desc: "알록달록한 코티지가 모인 가족·단체 여행 대표 숙소 단지야." },
+      { id: "da9", label: "9", cat: "near", x: 43, y: 39, area: "대부북동", name: "대부바다향기테마파크", desc: "풍차와 꽃밭·갈대숲이 넓게 펼쳐진 산책하기 딱 좋은 공원이야." },
+      { id: "da10", label: "10", cat: "exp", x: 81, y: 86, area: "화성 · 서신", name: "제부도", desc: "탄도항 바로 아래! 하루 두 번 열리는 바닷길과 해안 데크가 유명해." }
+    ]
+  },
   myroute: {
     id: "myroute", mode: "osm", label: "대부도·자동검색",
     title: "MyNear콕",
@@ -674,6 +698,7 @@ const CAT_COLOR = {
   airbnb: "#c75b7a", near: "#588164", custom: "#7c5ba6"
 };
 const MUST_IDS = new Set([
+  "da1", "da3", "da4", "da5", "da6",
   "d1", "d3", "d4", "d5", "d6",
   "i1", "i2", "i4", "i8",
   "s1", "s4", "s6", "s9",
@@ -684,7 +709,7 @@ const MUST_IDS = new Set([
 
 const USER_CITIES_KEY = "mynearkok_hybrid_user_cities_v1";
 let userCities = loadUserCities();
-let currentCityId = "myroute";
+let currentCityId = "daebudo_art";
 let currentFilter = "all";
 let selectedId = null;
 let pendingPos = null; // {x,y} for illust, {lat,lng} for osm
@@ -1091,7 +1116,7 @@ async function loadDetailPhoto(p, imgEl) {
       if (!r.ok) continue;
       const d = await r.json();
       const src = (d.thumbnail && d.thumbnail.source) || (d.originalimage && d.originalimage.source);
-      if (src) {
+      if (src && !/\.svg(\?|$)/i.test(src) && !/(location|locator|flag|coat_of_arms|map|diagram)/i.test(src) && !/\.png(\?|$)/i.test(src)) {
         photoCache[key] = src;
         if (imgEl.dataset.pid === p.id) { imgEl.src = src; imgEl.style.display = "block"; }
         return;
