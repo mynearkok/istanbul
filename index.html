@@ -665,6 +665,7 @@
         <span><i class="dot" style="background:var(--sage)"></i>주변 상가</span>
         <span><span style="color:#eab308;font-size:13px;line-height:1;">★</span>내가 콕 한 곳</span>
       </div>
+      <div id="mapQuickRouteBar" style="display:none;margin-top:10px;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,248,242,.72);"></div>
     </section>
 
     <aside class="panel">
@@ -2224,11 +2225,78 @@ function renderDirectory() {
   });
 }
 
+function renderMapQuickRouteBar() {
+  const bar = document.getElementById("mapQuickRouteBar");
+  if (!bar) return;
+  if (!routeIds.length) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+  const byId = new Map(allPlaces().map(p => [p.id, p]));
+  const items = routeIds.map(id => byId.get(id)).filter(Boolean);
+  if (!items.length) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    return;
+  }
+  bar.style.display = "block";
+  bar.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px;">'
+    + '<span style="font-size:12px;font-weight:800;color:#8a3d1f;">📍 지도 보면서 순서 바꾸기 (' + items.length + '곳)</span>'
+    + '<button type="button" id="mqrGoRoute" style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #d96b4d;background:#fff4eb;color:#8a3d1f;cursor:pointer;">전체 경로 보기 ›</button>'
+    + '</div>'
+    + '<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;">'
+    + items.map((p, idx) => {
+      const selOpts = items.map((_, i) => '<option value="' + i + '"' + (i === idx ? ' selected' : '') + '>' + (i + 1) + '</option>').join("");
+      const activeBorder = (selectedId === p.id) ? "border:2px solid #d96b4d;background:#fff4eb;" : "border:1px solid var(--line);background:#fff;";
+      return '<div style="flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:10px;' + activeBorder + '">'
+        + '<select data-mqr-order="' + escapeHtml(p.id) + '" aria-label="순서" style="font-size:12px;font-weight:900;color:#8a3d1f;background:#ffebd9;border:1px solid #d99b6c;border-radius:6px;padding:1px 3px;cursor:pointer;">' + selOpts + '</select>'
+        + '<button type="button" data-mqr-focus="' + escapeHtml(p.id) + '" style="font-size:12px;font-weight:700;color:#3d2f24;background:none;border:none;padding:0;cursor:pointer;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(p.name) + '</button>'
+        + '<button type="button" data-mqr-del="' + escapeHtml(p.id) + '" title="빼기" style="font-size:12px;font-weight:900;color:#a08f81;background:none;border:none;padding:0 2px;cursor:pointer;">×</button>'
+        + '</div>';
+    }).join("")
+    + '</div>';
+
+  const goBtn = bar.querySelector("#mqrGoRoute");
+  if (goBtn) goBtn.addEventListener("click", () => setPage("route"));
+  bar.querySelectorAll("[data-mqr-order]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      const id = sel.dataset.mqrOrder;
+      const curIdx = routeIds.indexOf(id);
+      const targetIdx = parseInt(sel.value, 10);
+      if (curIdx < 0 || isNaN(targetIdx) || curIdx === targetIdx) return;
+      routeIds.splice(curIdx, 1);
+      routeIds.splice(targetIdx, 0, id);
+      saveRoute(getCity().id, routeIds);
+      renderAll();
+    });
+  });
+  bar.querySelectorAll("[data-mqr-focus]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.mqrFocus;
+      selectedId = id;
+      focusSingleId = null;
+      const p = byId.get(id);
+      if (p && getCity().mode === "osm" && leafletMap && typeof p.lat === "number" && typeof p.lng === "number") {
+        leafletMap.panTo([p.lat, p.lng], { animate: true });
+      }
+      playMeow();
+      renderAll();
+    });
+  });
+  bar.querySelectorAll("[data-mqr-del]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      toggleRoute(btn.dataset.mqrDel);
+    });
+  });
+}
+
 function renderAll() {
   renderCityBar();
   renderPresets();
   if (getCity().mode === "osm") renderOsmMap();
   else renderIllustMap();
+  renderMapQuickRouteBar();
   renderRouteTray();
   renderDetail();
   renderDirectory();
