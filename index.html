@@ -1479,6 +1479,11 @@ function setPickedOsmPos(lat, lng) {
   };
   customPlaces.push(np);
   routeIds.push(nid);
+  {
+    const dmPick = loadDayMap(city.id);
+    dmPick[nid] = activeDayFilter >= 1 ? activeDayFilter : 1;
+    saveDayMap(city.id, dmPick);
+  }
   selectedId = nid;
   pendingPos = null;
   clearPickTempMarker();
@@ -1488,7 +1493,8 @@ function setPickedOsmPos(lat, lng) {
   document.getElementById("mapWrap").classList.remove("picking");
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
-  document.getElementById("pickCoordText").textContent = "저장 완료! (" + np.name + ") 계속 추가하거나 경로에서 확인해.";
+  const pickDayLabel = activeDayFilter >= 1 ? (activeDayFilter + "일차 · ") : "";
+  document.getElementById("pickCoordText").textContent = "저장 완료! (" + pickDayLabel + np.name + ") 계속 추가하거나 경로에서 확인해.";
   playMeow();
   courseFitSuppressedRouteKey = routeIds.join(",");
   renderAll(true); // keep the exact pan/zoom the user was looking at
@@ -2221,17 +2227,32 @@ function renderCityBar() {
   const bar = document.getElementById("cityBar");
   const all = getAllCities();
   const keys = Object.keys(userCities);
+  const city = getCity();
+  const dm = loadDayMap(city.id);
+  const maxD = Math.max(getTotalDays(), ...routeIds.map(id => getPlaceDay(city.id, id, dm)), 3);
+  if (activeDayFilter > maxD) activeDayFilter = 0;
+
   let html = "";
-  if (!keys.length) {
+  if (!keys.length && city.mode !== "osm") {
     html = '<span style="font-size:12.5px;color:#b8aa98;padding:6px 4px;">아직 만든 지도가 없어! 위 <b>+ 내 여행 지도 만들기</b>나 <b>1. 시작</b>에서 도시를 추가해 봐.</span>';
   } else {
-    html = keys.map(k => {
-      const c = all[k] || userCities[k];
-      return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
-        + escapeHtml(c.label)
-        + ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>'
+    html += '<span style="font-size:13px;font-weight:900;color:#fff4ea;padding:6px 4px 6px 2px;white-space:nowrap;">' + escapeHtml(city.label) + '</span>';
+    for (let d = 1; d <= maxD; d++) {
+      const cnt = routeIds.filter(id => getPlaceDay(city.id, id, dm) === d).length;
+      const isAct = activeDayFilter === d;
+      html += '<button type="button" class="city-tab' + (isAct ? " active" : "") + '" data-top-day="' + d + '" style="white-space:nowrap;">'
+        + d + '일' + (cnt ? ' (' + cnt + ')' : '')
         + '</button>';
-    }).join("");
+    }
+    html += '<button type="button" class="city-tab' + (activeDayFilter === 0 ? " active" : "") + '" data-top-day="0" style="white-space:nowrap;">전체</button>';
+    if (keys.length > 1) {
+      html += '<select id="quickCitySelect" aria-label="도시 바꾸기" style="margin-left:auto;max-width:128px;font-size:12px;font-weight:800;padding:5px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(255,244,234,.14);color:#fff4ea;cursor:pointer;">'
+        + keys.map(k => '<option value="' + escapeHtml(k) + '"' + (k === currentCityId ? ' selected' : '') + ' style="color:#3d2f24;background:#fff;">' + escapeHtml((all[k] || userCities[k]).label) + '</option>').join("")
+        + '</select>';
+    }
+    if (userCities[city.id]) {
+      html += '<button type="button" class="city-tab" data-del-city="' + escapeHtml(city.id) + '" title="' + escapeHtml(city.label) + ' 삭제" style="padding:5px 9px;font-size:11.5px;opacity:.75;">삭제</button>';
+    }
   }
   const _skipEl = document.getElementById("tsSkipBtn");
   if (_skipEl) {
@@ -2241,6 +2262,42 @@ function renderCityBar() {
       : "🗺️ 지도 바로 보기";
   }
   bar.innerHTML = html;
+
+  bar.querySelectorAll("[data-top-day]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeDayFilter = Number(btn.dataset.topDay);
+      renderAll(true);
+    });
+  });
+
+  const qSel = bar.querySelector("#quickCitySelect");
+  if (qSel) {
+    qSel.addEventListener("change", () => {
+      const id = qSel.value;
+      if (!userCities[id]) return;
+      currentCityId = id;
+      activeDayFilter = 1;
+      selectedId = null;
+      focusSingleId = null;
+      currentFilter = "all";
+      document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
+      syncCityState();
+      renderAll();
+    });
+  }
+
+  const backBtn = document.getElementById("backToSampleBtn");
+  if (backBtn) {
+    backBtn.addEventListener("click", () => {
+      workspaceMode = "sample";
+      document.getElementById("creatorDrawer").classList.remove("open");
+      if (userCities[currentCityId]) currentCityId = "myroute";
+      selectedId = null;
+      focusSingleId = null;
+      syncCityState();
+      renderAll();
+    });
+  }
 
   bar.querySelectorAll("[data-del-city]").forEach(x => {
     x.addEventListener("click", (e) => {
@@ -2840,6 +2897,13 @@ function renderIllustMap() {
   updateNearbyToggle();
 }
 
+function activeRouteIdsForDay() {
+  if (activeDayFilter <= 0) return routeIds;
+  const city = getCity();
+  const dm = loadDayMap(city.id);
+  return routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter);
+}
+
 function renderOsmMap(skipFit) {
   if (!ensureLeaflet() || !markerLayer || !routeLayer) return;
   markerLayer.clearLayers();
@@ -2849,11 +2913,12 @@ function renderOsmMap(skipFit) {
   focusBtn.classList.toggle("show", Boolean(focusSingleId));
   const curZoom = leafletMap.getZoom();
   const compactCls = curZoom <= 11 ? " pin-compact" : "";
+  const dayIds = activeRouteIdsForDay();
 
   if (focusSingleId) {
     const fp = getPlace(focusSingleId);
     if (fp && typeof fp.lat === "number") {
-      const rIdx = routeIds.indexOf(fp.id);
+      const rIdx = dayIds.indexOf(fp.id);
       const inRoute = rIdx >= 0;
       const size = pinSizeForZoom(curZoom, inRoute, true);
       const text = inRoute ? String(rIdx + 1) : fp.label;
@@ -2871,7 +2936,7 @@ function renderOsmMap(skipFit) {
   }
 
   const pts = [];
-  routeIds.forEach(id => {
+  dayIds.forEach(id => {
     const p = getPlace(id);
     if (p && typeof p.lat === "number") pts.push([p.lat, p.lng]);
   });
@@ -2944,7 +3009,7 @@ function renderOsmMap(skipFit) {
 
   allPlaces().forEach(p => {
     if (typeof p.lat !== "number") return;
-    const rIdx = routeIds.indexOf(p.id);
+    const rIdx = dayIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     if (isNearbyPlace(p) && !inRoute) return; // drawn as small nearby pin above
     if (!matchesFilter(p) && !inRoute) return;
@@ -3020,7 +3085,7 @@ function renderDayTabs(city, dm) {
   box.querySelectorAll("[data-day-tab]").forEach(btn => {
     btn.addEventListener("click", async () => {
       activeDayFilter = Number(btn.dataset.dayTab);
-      renderRouteTray();
+      renderAll(true);
       const previewCard = document.getElementById("handdrawnPreviewCard");
       if (previewCard && previewCard.style.display === "block") {
         const filtered = activeDayFilter === 0
@@ -3047,7 +3112,7 @@ function renderRouteTray() {
   if (routeIds.length === 0) {
     tray.innerHTML = '<div class="route-empty">위 <strong>직접 입력</strong>에 장소를 적거나<br>지도 핀을 눌러 <strong>[+ 경로에 담기]</strong>를 해 봐!</div>';
   } else if (visibleEntries.length === 0) {
-    tray.innerHTML = '<div class="route-empty"><strong>' + activeDayFilter + '일차</strong>에 아직 담긴 장소가 없어.<br>전체 탭에서 항목 옆 <strong>일차 버튼</strong>을 눌러 옮겨 봐!</div>';
+    tray.innerHTML = '<div class="route-empty"><strong>' + activeDayFilter + '일차</strong>에 아직 담긴 장소가 없어.<br>지도에서 <strong>' + activeDayFilter + '일</strong> 탭을 누르고 장소를 콕 찍거나 <strong>[+ 담기]</strong>를 누르면 바로 들어가!</div>';
   } else {
     tray.innerHTML = '<div class="route-list">' + visibleEntries.map(entry => {
       const id = entry.id, i = entry.i, pDay = entry.d;
@@ -3451,11 +3516,20 @@ function renderDetail() {
 }
 
 function toggleRoute(id) {
+  const city = getCity();
   const idx = routeIds.indexOf(id);
-  if (idx >= 0) routeIds.splice(idx, 1);
-  else routeIds.push(id);
+  if (idx >= 0) {
+    routeIds.splice(idx, 1);
+  } else {
+    routeIds.push(id);
+    if (activeDayFilter >= 1) {
+      const dm = loadDayMap(city.id);
+      dm[id] = activeDayFilter;
+      saveDayMap(city.id, dm);
+    }
+  }
   courseFitSuppressedRouteKey = routeIds.join(",");
-  saveRoute(getCity().id, routeIds);
+  saveRoute(city.id, routeIds);
   renderAll(true); // adding/removing a pin must not reset the map view
 }
 
@@ -3521,13 +3595,14 @@ function renderDirectory() {
 function renderMapQuickRouteBar() {
   const bar = document.getElementById("mapQuickRouteBar");
   if (!bar) return;
-  if (!routeIds.length) {
+  const dayIds = activeRouteIdsForDay();
+  if (!dayIds.length) {
     bar.style.display = "none";
     bar.innerHTML = "";
     return;
   }
   const byId = new Map(allPlaces().map(p => [p.id, p]));
-  const items = routeIds.map(id => byId.get(id)).filter(Boolean);
+  const items = dayIds.map(id => byId.get(id)).filter(Boolean);
   if (!items.length) {
     bar.style.display = "none";
     bar.innerHTML = "";
@@ -3535,9 +3610,10 @@ function renderMapQuickRouteBar() {
   }
   const prevScroller = bar.querySelector("[data-mqr-scroll]");
   const prevScrollLeft = prevScroller ? prevScroller.scrollLeft : 0;
+  const dayTitle = activeDayFilter >= 1 ? (activeDayFilter + "일차 경로") : "전체 경로";
   bar.style.display = "block";
   bar.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px;">'
-    + '<span style="font-size:12px;font-weight:800;color:#8a3d1f;">📍 지도 보면서 순서 바꾸기 (' + items.length + '곳)</span>'
+    + '<span style="font-size:12px;font-weight:800;color:#8a3d1f;">📍 ' + dayTitle + ' 순서 바꾸기 (' + items.length + '곳)</span>'
     + '<button type="button" id="mqrGoRoute" style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #d96b4d;background:#fff4eb;color:#8a3d1f;cursor:pointer;">전체 경로 보기 ›</button>'
     + '</div>'
     + '<div data-mqr-scroll="1" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;">'
@@ -3560,11 +3636,17 @@ function renderMapQuickRouteBar() {
   bar.querySelectorAll("[data-mqr-order]").forEach(sel => {
     sel.addEventListener("change", () => {
       const id = sel.dataset.mqrOrder;
-      const curIdx = routeIds.indexOf(id);
-      const targetIdx = parseInt(sel.value, 10);
-      if (curIdx < 0 || isNaN(targetIdx) || curIdx === targetIdx) return;
-      routeIds.splice(curIdx, 1);
-      routeIds.splice(targetIdx, 0, id);
+      const targetDayIdx = parseInt(sel.value, 10);
+      if (isNaN(targetDayIdx)) return;
+      const curDayIds = activeRouteIdsForDay();
+      if (targetDayIdx < 0 || targetDayIdx >= curDayIds.length) return;
+      const targetId = curDayIds[targetDayIdx];
+      if (targetId === id) return;
+      const fromIdx = routeIds.indexOf(id);
+      const toIdx = routeIds.indexOf(targetId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      routeIds.splice(fromIdx, 1);
+      routeIds.splice(toIdx, 0, id);
       saveRoute(getCity().id, routeIds);
       renderAll(true);
     });
