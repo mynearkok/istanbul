@@ -463,6 +463,34 @@
     justify-content: flex-start; z-index: 5;
   }
   .pin.nearby-illust.selected { transform: translate(-7px, -50%) scale(1.12); z-index: 30; }
+  /* Pins near the right edge: label flips to the left so it never clips. */
+  .pin.nearby-illust.nb-flip { transform: translate(calc(-100% + 7px), -50%); }
+  .pin.nearby-illust.nb-flip.selected { transform: translate(calc(-100% + 7px), -50%) scale(1.12); }
+  .pin.nearby-illust.nb-flip .nearby-pin { flex-direction: row-reverse; transform: none; }
+  .map-view-toggle-chip {
+    position: absolute; top: 48px; left: 10px; z-index: 600;
+    display: none; align-items: center; gap: 4px;
+    padding: 6px 11px; border-radius: 999px;
+    border: 1.5px solid #d96b4d; background: rgba(255,250,244,0.96);
+    color: #8a3d1f; font-family: inherit; font-size: 12px; font-weight: 800;
+    cursor: pointer; box-shadow: 0 3px 10px rgba(43,36,32,0.18);
+  }
+  .map-view-toggle-chip.show { display: inline-flex; }
+  /* Floating actions ON the picture map: load nearby + tap-to-pick,
+     reachable without scrolling down to the panel. */
+  .map-action-bar {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 650; display: none; gap: 8px; max-width: calc(100% - 16px);
+  }
+  .map-action-bar.show { display: flex; }
+  .map-action-bar button {
+    padding: 9px 15px; border-radius: 999px; white-space: nowrap;
+    border: 1.5px solid #2b2420; background: rgba(255,253,249,0.97);
+    color: #2b2420; font-family: inherit; font-size: 13px; font-weight: 900;
+    cursor: pointer; box-shadow: 0 4px 14px rgba(43,36,32,0.25);
+  }
+  .map-action-bar button:active { transform: scale(0.97); }
+  #mapPickBtn.active { background: #d96b4d; border-color: #d96b4d; color: #fffdf9; }
   #pinCallout .pc-add {
     margin-top: 6px; padding: 5px 11px; border-radius: 999px; border: 0;
     background: #588164; color: #fffdf9; font-family: inherit;
@@ -723,6 +751,11 @@
         <div class="pick-banner">지도에서 놓을 자리를 콕 찍어 봐!</div>
         <button type="button" class="focus-chip" id="focusClearBtn">✕ 전체 핀 보기</button>
         <button type="button" class="nearby-toggle-chip" id="nearbyToggleBtn" aria-pressed="true"></button>
+        <button type="button" class="map-view-toggle-chip" id="mapViewToggleBtn"></button>
+        <div class="map-action-bar" id="mapActionBar">
+          <button type="button" id="mapNearbyBtn">↻ 주변 불러오기</button>
+          <button type="button" id="mapPickBtn">📍 지도에서 찍기</button>
+        </div>
         <div id="illustStage">
           <img id="cityMapImg" src="map.png" alt="손그림 여행 지도">
           <svg id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
@@ -1088,6 +1121,120 @@ let nearbyFitPending = false; // fit map to course + nearby pins once
 let nearbyFitRouteKey = null; // route key the nearby fit already covered
 let courseFitSuppressedRouteKey = null; // pin tap / add / toggle: never reset the user's map view
 let illustNearbyReprojectKey = null; // route key already re-projected with geocoded anchors
+let mapViewMode = null; // "illust" (whole picture map) | "osm" (real map); null = city default
+// Whole-area picture maps: the entire island/city illustration is the map
+// surface, and lat/lng places are projected onto it through a geo frame.
+// Frame stops are [geoValue, percentOnPicture] pairs fitted to each
+// illustration (hand-drawn maps are distorted, so this is approximate).
+const WHOLE_PICTURE_MAPS = [
+  { keys: ["제주"], url: "map-jeju.png", frame: {
+      lngStops: [[126.10, 8], [126.16, 11], [126.24, 20], [126.45, 42], [126.54, 49], [126.80, 74], [126.93, 87], [126.97, 90.5]],
+      latStops: [[33.58, 11], [33.52, 19], [33.44, 31], [33.36, 43], [33.28, 59], [33.20, 72], [33.10, 84]] } },
+  { keys: ["서울"], url: "map-seoul.png", frame: { west: 126.74, east: 127.20, north: 37.72, south: 37.40, left: 5, right: 95, top: 7, bottom: 93 } },
+  { keys: ["대부도"], url: "map-daebudo.png", frame: { west: 126.50, east: 126.68, north: 37.32, south: 37.18, left: 6, right: 94, top: 8, bottom: 92 } },
+  { keys: ["오사카"], url: "map-osaka.png", frame: { west: 135.36, east: 135.64, north: 34.80, south: 34.56, left: 6, right: 94, top: 8, bottom: 92 } },
+  { keys: ["신주쿠", "도쿄"], url: "map-shinjuku.png", frame: { west: 139.675, east: 139.735, north: 35.715, south: 35.675, left: 6, right: 94, top: 8, bottom: 92 } },
+  { keys: ["이스탄불"], url: "map.png", frame: { west: 28.82, east: 29.12, north: 41.14, south: 40.93, left: 6, right: 94, top: 6, bottom: 94 } },
+  { keys: ["부산"], url: "assets/busan-bg.jpg", frame: { west: 128.82, east: 129.28, north: 35.30, south: 35.03, left: 5, right: 95, top: 8, bottom: 92 } },
+  { keys: ["후쿠오카"], url: "assets/fukuoka-bg.jpg", frame: { west: 130.28, east: 130.52, north: 33.67, south: 33.50, left: 5, right: 95, top: 8, bottom: 92 } }
+];
+function wholePictureMap(city) {
+  if (!city) return null;
+  const label = String(city.label || "");
+  const hit = WHOLE_PICTURE_MAPS.find(m => m.keys.some(k => label.includes(k)));
+  if (city.mode === "illust" && city.img) {
+    return { url: city.img, frame: hit ? hit.frame : null };
+  }
+  return hit || null;
+}
+function effectiveMapMode(city) {
+  city = city || getCity();
+  if (city.mode === "illust") return "illust";
+  if (wholePictureMap(city) && (mapViewMode === "illust" || mapViewMode === "osm")) return mapViewMode;
+  return city.mode;
+}
+function applyMapView() {
+  const city = getCity();
+  const mode = effectiveMapMode(city);
+  const whole = wholePictureMap(city);
+  const illustStage = document.getElementById("illustStage");
+  const osmStage = document.getElementById("osmStage");
+  if (mode === "illust" && whole) {
+    const img = document.getElementById("cityMapImg");
+    if (img && !String(img.getAttribute("src") || "").endsWith(whole.url)) img.src = whole.url;
+    illustStage.style.display = "block";
+    osmStage.style.display = "none";
+  } else {
+    illustStage.style.display = "none";
+    osmStage.style.display = "block";
+    ensureLeaflet();
+  }
+  const actionBar = document.getElementById("mapActionBar");
+  if (actionBar) actionBar.className = "map-action-bar" + (mode === "illust" ? " show" : "");
+  const mapPickBtn = document.getElementById("mapPickBtn");
+  if (mapPickBtn) {
+    mapPickBtn.classList.toggle("active", Boolean(isPicking));
+    mapPickBtn.textContent = isPicking ? "찍기 취소" : "📍 지도에서 찍기";
+  }
+  const tgl = document.getElementById("mapViewToggleBtn");
+  if (tgl) {
+    const canToggle = Boolean(whole) && city.mode === "osm";
+    tgl.className = "map-view-toggle-chip" + (canToggle ? " show" : "");
+    tgl.textContent = mode === "illust" ? "🗺 실제지도 보기" : "🎨 그림지도 보기";
+  }
+  return mode;
+}
+function setMapView(mode) {
+  mapViewMode = mode;
+  const applied = applyMapView();
+  if (applied === "osm") {
+    // Coming back to the real map: fit course + nearby pins once, fully
+    // inside the screen, instead of wherever the view was left.
+    if (autoPlaces.length) { nearbyFitPending = true; nearbyFitRouteKey = null; }
+    renderAll();
+    setTimeout(() => {
+      if (leafletMap) { leafletMap.invalidateSize(); renderOsmMap(false); renderPinCallout(); }
+    }, 90);
+  } else {
+    renderAll(true); // picture map: pins only, nothing resets
+  }
+}
+function interpStops(stops, v) {
+  if (v <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) {
+    if (v <= stops[i][0]) {
+      const a = stops[i - 1], b = stops[i];
+      const t = (b[0] - a[0]) ? (v - a[0]) / (b[0] - a[0]) : 0;
+      return a[1] + (b[1] - a[1]) * t;
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+function projectToWholePicture(lat, lng) {
+  const whole = wholePictureMap(getCity());
+  if (!whole || !whole.frame || typeof lat !== "number" || typeof lng !== "number") return null;
+  const f = whole.frame;
+  let x, y;
+  if (f.lngStops) x = interpStops(f.lngStops, lng);
+  else x = f.left + ((lng - f.west) / (f.east - f.west)) * (f.right - f.left);
+  if (f.latStops) {
+    // latStops are north -> south (descending geo, ascending percent)
+    const rev = f.latStops.slice().reverse();
+    y = interpStops(rev, lat);
+  } else y = f.top + ((f.north - lat) / (f.north - f.south)) * (f.bottom - f.top);
+  return { x: Math.max(3.5, Math.min(96.5, x)), y: Math.max(4, Math.min(96, y)) };
+}
+function wholePictureLatLng(xPct, yPct) {
+  const whole = wholePictureMap(getCity());
+  if (!whole || !whole.frame) return null;
+  const f = whole.frame;
+  let lng, lat;
+  if (f.lngStops) lng = interpStops(f.lngStops.map(s => [s[1], s[0]]), xPct);
+  else lng = f.west + ((xPct - f.left) / (f.right - f.left)) * (f.east - f.west);
+  if (f.latStops) lat = interpStops(f.latStops.map(s => [s[1], s[0]]), yPct);
+  else lat = f.north - ((yPct - f.top) / (f.bottom - f.top)) * (f.north - f.south);
+  return { lat, lng };
+}
 let routeIds = [];
 
 // Lazy Leaflet map (for non-illustrated cities)
@@ -1153,7 +1300,7 @@ function ensureLeaflet() {
   routeLayer = L.layerGroup().addTo(leafletMap);
 
   leafletMap.on("click", (e) => {
-    if (!isPicking || getCity().mode !== "osm") return;
+    if (!isPicking || effectiveMapMode() !== "osm") return;
     setPickedOsmPos(e.latlng.lat, e.latlng.lng);
   });
   leafletMap.on("dragstart", () => { userAdjustedMap = true; });
@@ -1162,7 +1309,7 @@ function ensureLeaflet() {
     if (Date.now() - lastProgrammaticFitAt > 600) userAdjustedMap = true;
   });
   leafletMap.on("zoomend", () => {
-    if (getCity().mode !== "osm") return;
+    if (effectiveMapMode() !== "osm") return;
     renderOsmMap(true);
     renderPinCallout();
   });
@@ -1316,13 +1463,31 @@ function nearbyDistText(p) {
 // filter, not already a (big numbered) course pin, nearest first, capped.
 function visibleNearbyPlaces(ignoreFocus) {
   if (!nearbyVisible || (focusSingleId && !ignoreFocus)) return [];
-  return autoPlaces
+  const sorted = autoPlaces
     .filter(p => typeof p.lat === "number" && typeof p.lng === "number")
     .filter(p => routeIds.indexOf(p.id) < 0)
     .filter(p => matchesFilter(p))
     .slice()
-    .sort((a, b) => (nearbyDistM(a) ?? 1e12) - (nearbyDistM(b) ?? 1e12))
-    .slice(0, NEARBY_MAP_LIMIT);
+    .sort((a, b) => (nearbyDistM(a) ?? 1e12) - (nearbyDistM(b) ?? 1e12));
+  // On a whole picture map (e.g. all of Jeju island) the nearest pins all
+  // cluster in one spot; pick a spatially spread subset for the picture
+  // so dots/labels stay readable. The list keeps nearest-first order.
+  if (wholePictureMap(getCity()) && effectiveMapMode() === "illust" && sorted.length > NEARBY_MAP_LIMIT) {
+    const picked = [], rest = [];
+    for (const p of sorted) {
+      const q = projectToWholePicture(p.lat, p.lng);
+      if (q && picked.length < NEARBY_MAP_LIMIT
+        && !picked.some(o => Math.hypot(o._qx - q.x, o._qy - q.y) < 1.7)) {
+        p._qx = q.x; p._qy = q.y; picked.push(p);
+      } else rest.push(p);
+    }
+    for (const p of rest) {
+      if (picked.length >= NEARBY_MAP_LIMIT) break;
+      picked.push(p);
+    }
+    return picked;
+  }
+  return sorted.slice(0, NEARBY_MAP_LIMIT);
 }
 const NEARBY_CAT_GLYPH = { visit: "명", market: "식", airbnb: "숙", exp: "체", near: "상", custom: "★" };
 function nearbyPinHtml(p, showLabel) {
@@ -1360,6 +1525,10 @@ function saveNearbyCenter(cid, center) {
 // Hand-drawn maps are distorted, so this is approximate by nature.
 function projectNearbyToIllust(p) {
   if (typeof p.lat !== "number" || typeof p.lng !== "number") return null;
+  // Whole picture map (e.g. the entire Jeju island illustration): project
+  // through its geo frame so pins land on the island, inside the picture.
+  const wholeProj = projectToWholePicture(p.lat, p.lng);
+  if (wholeProj) return wholeProj;
   const anchors = allPlaces().filter(a => !isNearbyPlace(a)
     && typeof a.x === "number" && typeof a.y === "number"
     && typeof a.lat === "number" && typeof a.lng === "number");
@@ -1456,6 +1625,7 @@ function escapeHtml(s) {
 
 function finishPickUI() {
   isPicking = false;
+  applyMapView();
   document.getElementById("mapWrap").classList.remove("picking");
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "위치 다시 찍기";
@@ -1486,33 +1656,30 @@ function syncCityState() {
   document.getElementById("mapWrap").classList.remove("picking");
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
-  document.getElementById("pickCoordText").textContent = city.mode === "osm"
+  document.getElementById("pickCoordText").textContent = effectiveMapMode(city) === "osm"
     ? "이름만 입력하면 실제 위치 자동 검색!"
-    : "지도에서 찍으면 원하는 자리에 꽂혀!";
+    : "그림지도에서 찍으면 원하는 자리에 꽂혀!";
   document.getElementById("pageTitle").textContent = city.title;
   document.getElementById("pageSub").textContent = city.sub;
   document.title = city.title;
 
-  const illustStage = document.getElementById("illustStage");
-  const osmStage = document.getElementById("osmStage");
-  if (city.mode === "osm") {
-    illustStage.style.display = "none";
-    osmStage.style.display = "block";
-    ensureLeaflet();
+  // Cities with a whole picture map (e.g. 제주 island illustration) open
+  // on that picture; the toggle chip switches to the real map.
+  mapViewMode = wholePictureMap(city) ? "illust" : city.mode;
+  const viewMode = applyMapView();
+  if (city.mode === "osm" && viewMode === "osm") {
     setTimeout(() => {
       if (!leafletMap) return;
       leafletMap.invalidateSize();
       leafletMap.setView(city.center, city.zoom || 12);
       renderOsmMap();
     }, 120);
+  }
+  if (city.mode === "osm") {
     // Auto-fetch nearby places (attractions, restaurants/cafes, hotels/pensions) for new cities!
     if (city.places.length === 0 && autoPlaces.length === 0 && autoLoadingCity !== city.id) {
       fetchAutoNearby(city, false);
     }
-  } else {
-    osmStage.style.display = "none";
-    illustStage.style.display = "block";
-    document.getElementById("cityMapImg").src = city.img;
   }
 }
 
@@ -1567,7 +1734,7 @@ function describePlaceWhat(t, rawName) {
 async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
   if (!city) return;
   const center = explicitCenter
-    || ((useMapCenter && leafletMap && city.mode === "osm")
+    || ((useMapCenter && leafletMap && effectiveMapMode(city) === "osm")
       ? [leafletMap.getCenter().lat, leafletMap.getCenter().lng]
       : city.center);
   if (!center || typeof center[0] !== "number" || typeof center[1] !== "number") return;
@@ -1651,6 +1818,9 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       nearbyVisible = true;
       nearbyFitPending = true;
       nearbyFitRouteKey = null;
+      // Draw the loaded nearby pins on the whole picture map when the
+      // city has one (e.g. all of Jeju island), not only on the real map.
+      if (wholePictureMap(city)) mapViewMode = "illust";
       // Show every loaded category on the map right away.
       currentFilter = "all";
       document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
@@ -1659,6 +1829,7 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
   } catch (e) {}
   if (autoLoadingCity === city.id) autoLoadingCity = null;
   if (currentCityId === city.id) {
+    applyMapView();
     renderAll();
     const wrap = document.getElementById("mapWrap");
     if (wrap && autoPlaces.length && (useMapCenter || explicitCenter)) {
@@ -2153,19 +2324,16 @@ function renderPinCallout() {
   const city = getCity();
   const wrapRect = wrap.getBoundingClientRect();
   let px = null, py = null;
-  if (city.mode === "osm") {
+  if (effectiveMapMode(city) === "osm") {
     if (!leafletMap || typeof p.lat !== "number") { hide(); return; }
     const pt = leafletMap.latLngToContainerPoint([p.lat, p.lng]);
     const mapRect = document.getElementById("realMap").getBoundingClientRect();
     px = mapRect.left - wrapRect.left + pt.x;
     py = mapRect.top - wrapRect.top + pt.y;
   } else {
-    let ix = p.x, iy = p.y;
-    if (typeof ix !== "number" || typeof iy !== "number") {
-      const proj = (typeof p._ix === "number") ? { x: p._ix, y: p._iy } : projectNearbyToIllust(p);
-      if (!proj) { hide(); return; }
-      ix = proj.x; iy = proj.y;
-    }
+    const proj = illustXY(p) || ((typeof p._ix === "number") ? { x: p._ix, y: p._iy } : null);
+    if (!proj) { hide(); return; }
+    const ix = proj.x, iy = proj.y;
     const stageRect = document.getElementById("illustStage").getBoundingClientRect();
     px = stageRect.left - wrapRect.left + (ix / 100) * stageRect.width;
     py = stageRect.top - wrapRect.top + (iy / 100) * stageRect.height;
@@ -2292,24 +2460,34 @@ function renderIllustMap() {
 
   // Nearby-loaded places: small dot+name pins under the course pins.
   const placedNearby = [];
-  visibleNearbyPlaces().forEach((p, i) => {
+  const nearbyToDraw = visibleNearbyPlaces();
+  if (focusSingleId) {
+    const fp = getPlace(focusSingleId);
+    if (fp && isNearbyPlace(fp) && routeIds.indexOf(fp.id) < 0 && !nearbyToDraw.some(x => x.id === fp.id)) {
+      nearbyToDraw.push(fp);
+    }
+  }
+  nearbyToDraw.forEach((p, i) => {
     const q0 = illustXY(p);
     if (!q0) return;
     // Nudge overlapping dots apart a little so each stays tappable.
     const q = { x: q0.x, y: q0.y };
-    for (let t = 0; t < 8 && placedNearby.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 2.2); t++) {
+    // Whole-island view: nearby pins cluster in one town, so spiral them
+    // apart wider (still around their real spot) to stay tappable.
+    for (let t = 0; t < 28 && placedNearby.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 2.6); t++) {
       const ang = t * 2.4;
-      q.x = Math.max(2, Math.min(98, q0.x + Math.cos(ang) * 2.2 * (1 + Math.floor(t / 4))));
-      q.y = Math.max(2, Math.min(98, q0.y + Math.sin(ang) * 2.2 * (1 + Math.floor(t / 4))));
+      const rad = 2.6 * (1 + Math.floor(t / 6));
+      q.x = Math.max(2.5, Math.min(97.5, q0.x + Math.cos(ang) * rad));
+      q.y = Math.max(3, Math.min(97, q0.y + Math.sin(ang) * rad * 0.72));
     }
     placedNearby.push(q);
     p._ix = q.x; p._iy = q.y;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "pin nearby-illust" + (selectedId === p.id ? " selected" : "");
+    btn.className = "pin nearby-illust" + (selectedId === p.id ? " selected" : "") + (q.x > 74 ? " nb-flip" : "");
     btn.style.left = q.x + "%";
     btn.style.top = q.y + "%";
-    btn.innerHTML = nearbyPinHtml(p, i < 6 || selectedId === p.id);
+    btn.innerHTML = nearbyPinHtml(p, i < 4 || selectedId === p.id);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
       if (isPicking) return; // let illustStage pick this exact spot
@@ -2488,17 +2666,25 @@ function renderOsmMap(skipFit) {
     m.addTo(markerLayer);
   });
 
-  if (nearbyFitPending) {
-    nearbyFitPending = false;
-    const fitPts = pts.concat(nearbyShown.map(p => [p.lat, p.lng]));
-    if (fitPts.length && leafletMap) {
-      lastProgrammaticFitAt = Date.now();
-      nearbyFitRouteKey = routeIds.join(",");
-      if (fitPts.length === 1) leafletMap.setView(fitPts[0], 14, { animate: true });
-      else {
-        leafletMap.fitBounds(L.latLngBounds(fitPts), {
-          paddingTopLeft: [76, 64], paddingBottomRight: [96, 56], maxZoom: 15
-        });
+  if (nearbyFitPending && leafletMap) {
+    const size = leafletMap.getSize();
+    // Map tab hidden / not laid out yet: keep the fit pending instead of
+    // fitting against a wrong size (pins ended up clipped at the edge).
+    if (size && size.x >= 80 && size.y >= 80) {
+      nearbyFitPending = false;
+      const fitPts = pts.concat(nearbyShown.map(p => [p.lat, p.lng]));
+      if (fitPts.length) {
+        lastProgrammaticFitAt = Date.now();
+        nearbyFitRouteKey = routeIds.join(",");
+        leafletMap.invalidateSize();
+        if (fitPts.length === 1) leafletMap.setView(fitPts[0], 14, { animate: false });
+        else {
+          // Pad the bounds themselves plus screen padding (name labels
+          // extend right of their dots) so every pin sits fully inside.
+          leafletMap.fitBounds(L.latLngBounds(fitPts).pad(0.10), {
+            paddingTopLeft: [84, 72], paddingBottomRight: [150, 64], maxZoom: 15, animate: false
+          });
+        }
       }
     }
   }
@@ -3023,7 +3209,8 @@ function renderDirectory() {
       selectedId = row.dataset.select;
       focusSingleId = row.dataset.select;
       pinCalloutVisible = true;
-      renderAll();
+      if (wholePictureMap(getCity())) { mapViewMode = "illust"; applyMapView(); }
+      renderAll(true);
       document.getElementById("mapWrap").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
@@ -3090,7 +3277,7 @@ function renderMapQuickRouteBar() {
       selectedId = id;
       focusSingleId = null;
       const p = byId.get(id);
-      if (p && getCity().mode === "osm" && leafletMap && typeof p.lat === "number" && typeof p.lng === "number") {
+      if (p && effectiveMapMode() === "osm" && leafletMap && typeof p.lat === "number" && typeof p.lng === "number") {
         leafletMap.panTo([p.lat, p.lng], { animate: true });
       }
       playMeow();
@@ -3111,7 +3298,7 @@ function renderMapQuickRouteBar() {
 function renderAll(keepMapView) {
   renderCityBar();
   renderPresets();
-  if (getCity().mode === "osm") renderOsmMap(Boolean(keepMapView));
+  if (effectiveMapMode() === "osm") renderOsmMap(Boolean(keepMapView));
   else renderIllustMap();
   renderMapQuickRouteBar();
   renderSavedHdMaps();
@@ -3147,10 +3334,20 @@ document.getElementById("nearbyToggleBtn").addEventListener("click", () => {
   renderAll(true); // toggling nearby pins keeps the current pan/zoom
 });
 
+document.getElementById("mapViewToggleBtn").addEventListener("click", () => {
+  setMapView(effectiveMapMode() === "illust" ? "osm" : "illust");
+});
+document.getElementById("mapNearbyBtn").addEventListener("click", () => {
+  document.getElementById("reloadNearbyBtn").click();
+});
+document.getElementById("mapPickBtn").addEventListener("click", () => {
+  document.getElementById("pickMapBtn").click();
+});
+
 document.getElementById("reloadNearbyBtn").addEventListener("click", async () => {
   const city = getCity();
   if (autoLoadingCity === city.id) return;
-  if (city.mode === "osm") {
+  if (city.mode === "osm" && !wholePictureMap(city)) {
     fetchAutoNearby(city, true);
     return;
   }
@@ -3170,6 +3367,7 @@ document.getElementById("reloadNearbyBtn").addEventListener("click", async () =>
       ];
     }
   }
+  if (!center && Array.isArray(city.center)) center = city.center;
   if (!center) {
     const hit = await geocodePlace(city.label + (city.querySuffix ? " " + city.querySuffix : ""));
     if (hit) center = [hit.lat, hit.lng];
@@ -4381,23 +4579,31 @@ const pickCoordText = document.getElementById("pickCoordText");
 const mapWrap = document.getElementById("mapWrap");
 
 pickBtn.addEventListener("click", () => {
+  // '지도에서 찍기' happens on the whole picture map when the city has
+  // one (e.g. 제주 island illustration); real map only without a picture.
+  if (!isPicking && wholePictureMap(getCity()) && effectiveMapMode() !== "illust") {
+    mapViewMode = "illust";
+    applyMapView();
+    renderAll(true);
+  }
   isPicking = !isPicking;
   mapWrap.classList.toggle("picking", isPicking);
   pickBtn.classList.toggle("active", isPicking);
   pickBtn.textContent = isPicking ? "찍기 취소" : "지도에서 찍기";
+  applyMapView();
   pickCoordText.textContent = isPicking
     ? "지도를 눌러 놓을 자리를 선택해!"
-    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (getCity().mode === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "지도에서 찍으면 원하는 자리에 꽂혀!"));
+    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (effectiveMapMode() === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "그림지도에서 찍으면 원하는 자리에 꽂혀!"));
   if (isPicking) mapWrap.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
 document.getElementById("illustStage").addEventListener("click", (e) => {
-  if (!isPicking || getCity().mode !== "illust") return;
+  if (!isPicking || effectiveMapMode() !== "illust") return;
   const rect = e.currentTarget.getBoundingClientRect();
-  pendingPos = {
-    x: Math.max(4, Math.min(96, Math.round(((e.clientX - rect.left) / rect.width) * 100))),
-    y: Math.max(6, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)))
-  };
+  const x = Math.max(3, Math.min(97, ((e.clientX - rect.left) / rect.width) * 100));
+  const y = Math.max(4, Math.min(96, ((e.clientY - rect.top) / rect.height) * 100));
+  const geo = wholePictureLatLng(x, y);
+  pendingPos = geo ? { x, y, lat: geo.lat, lng: geo.lng } : { x, y };
   finishPickUI();
 });
 
@@ -4421,7 +4627,8 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
     if (pendingPos && typeof pendingPos.lat === "number") {
       np.lat = pendingPos.lat;
       np.lng = pendingPos.lng;
-      if (leafletMap) leafletMap.panTo([np.lat, np.lng]);
+      if (typeof pendingPos.x === "number") { np.x = pendingPos.x; np.y = pendingPos.y; }
+      if (effectiveMapMode() === "osm" && leafletMap) leafletMap.panTo([np.lat, np.lng]);
     } else {
       subBtn.disabled = true;
       pickCoordText.textContent = "실제 지도에서 '" + name + "' 위치 찾는 중…";
@@ -4431,7 +4638,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
       if (hit) {
         np.lat = hit.lat; np.lng = hit.lng;
         np.area = "자동 검색됨";
-        if (leafletMap) leafletMap.setView([np.lat, np.lng], Math.max(13, hit.zoom || 13));
+        if (effectiveMapMode() === "osm" && leafletMap) leafletMap.setView([np.lat, np.lng], Math.max(13, hit.zoom || 13));
       } else {
         pickCoordText.textContent = "'" + name + "' 위치를 못 찾았어. 주소를 같이 적거나 [직접 찍기] 써 줘!";
         return;
@@ -4459,7 +4666,8 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
   saveCustomPlaces(city.id, customPlaces);
   saveRoute(city.id, routeIds);
   playMeow();
-  renderAll();
+  courseFitSuppressedRouteKey = routeIds.join(",");
+  renderAll(true); // adding a pin must not reset the map view
 });
 
 // Share URL hash loader
@@ -5029,7 +5237,11 @@ function setPage(page) {
   if (page === "map") {
     setTimeout(() => {
       if (leafletMap) leafletMap.invalidateSize();
-      if (getCity().mode === "osm") renderOsmMap(userAdjustedMap);
+      // A pending nearby fit (or a fresh nearby load) still gets fitted
+      // once the map is actually visible; otherwise keep the user's view.
+      if (effectiveMapMode() === "osm") renderOsmMap(userAdjustedMap && !nearbyFitPending);
+      else renderIllustMap();
+      renderPinCallout();
     }, 90);
   }
 }
