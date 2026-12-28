@@ -1,56 +1,54 @@
 /* MyNear콕 — lightweight network-first service worker.
- * Rule: always try the network first so app updates show immediately;
- * fall back to the cached copy only when offline. Same-origin GET only —
- * external API calls (Places, Overpass, translate…) are never cached. */
-const CACHE = "mynearkok-sw-v1";
-const CORE = [
-  "./",
-  "./index.html",
-  "./manifest.json",
-  "./assets/icon-192.png",
-  "./assets/icon-512.png"
-];
+ * Always try the network first so app updates show up immediately;
+ * fall back to the cached copy only when offline.
+ * Same-origin GET only — external API calls (Places, Overpass, translate…)
+ * are never cached. */
+const CACHE = "mynearkok-sw-v2";
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => cache.addAll(CORE).catch(() => {}))
-      .then(() => self.skipWaiting())
-  );
+self.addEventListener("install", () => {
+  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    } catch (e) {}
+    try { await self.clients.claim(); } catch (e) {}
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
+  let url;
+  try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.ok && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+  event.respondWith((async () => {
+    try {
+      const res = await fetch(req);
+      if (res && res.ok && res.type === "basic") {
+        try {
+          const cache = await caches.open(CACHE);
+          cache.put(req, res.clone());
+        } catch (e) {}
+      }
+      return res;
+    } catch (e) {
+      try {
+        const hit = await caches.match(req);
+        if (hit) return hit;
+        if (req.mode === "navigate") {
+          const idx = await caches.match("./index.html");
+          if (idx) return idx;
         }
-        return res;
-      })
-      .catch(() =>
-        caches.match(req).then((hit) => {
-          if (hit) return hit;
-          if (req.mode === "navigate") return caches.match("./index.html");
-          return new Response("오프라인 상태예요. 전에 열어 본 화면만 볼 수 있어요.", {
-            status: 503,
-            headers: { "Content-Type": "text/plain; charset=utf-8" }
-          });
-        })
-      )
-  );
+      } catch (e2) {}
+      return new Response("오프라인 상태예요. 전에 열어 본 화면만 볼 수 있어요.", {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
+    }
+  })());
 });
