@@ -652,20 +652,19 @@
   body[data-page="start"] .money-card { display: none !important; }
   body[data-page="start"] #tripStartCard { display: block !important; }
 
+  /* 2nd page (map screen, labelled "2. 경로") owns all route work:
+     day tabs, route list, Google Maps, share link, save/finish.
+     Only the saved-map name list is kept off this page. */
   body[data-page="map"] #tripStartCard,
-  body[data-page="map"] #presetBar,
-  body[data-page="map"] #routeTray,
-  body[data-page="map"] #gmapLink,
-  body[data-page="map"] #shareRouteBtn,
-  body[data-page="map"] #requestMapBtn,
-  body[data-page="map"] #shareMsg,
   body[data-page="map"] #savedHdMapsWrap,
   body[data-page="map"] .cost-note,
   body[data-page="map"] .money-card { display: none !important; }
-  /* Saved-map name list lives on the 3rd page (route screen, labelled
-     "3. 지도") only — never in the middle of the 2nd page map screen. */
 
+  /* 3rd page (route screen, labelled "3. 지도") shows ONLY the
+     made-map name list. Every route-editing section lives on the
+     2nd page instead, so hide them all here. */
   body[data-page="route"] #tripStartCard,
+  body[data-page="route"] .trip-brief-bar,
   body[data-page="route"] #heroCreateBtn,
   body[data-page="route"] #cityBar,
   body[data-page="route"] #creatorDrawer,
@@ -675,11 +674,22 @@
   body[data-page="route"] .panel > .panel-sub,
   body[data-page="route"] #customAddForm,
   body[data-page="route"] .dir-inline,
-  body[data-page="route"] #detailBox { display: none !important; }
+  body[data-page="route"] .route-page-head,
+  body[data-page="route"] #presetBar,
+  body[data-page="route"] #dayTabs,
+  body[data-page="route"] #routeTray,
+  body[data-page="route"] #gmapLink,
+  body[data-page="route"] #shareRouteBtn,
+  body[data-page="route"] #requestMapBtn,
+  body[data-page="route"] #shareMsg,
+  body[data-page="route"] #handdrawnPreviewCard,
+  body[data-page="route"] .cost-note,
+  body[data-page="route"] #detailBox,
+  body[data-page="route"] .money-card { display: none !important; }
   body[data-page="route"] .main-grid { grid-template-columns: 1fr !important; }
 
   .route-page-head { display: none; margin: 0 0 10px; }
-  body[data-page="route"] .route-page-head { display: block; }
+  body[data-page="map"] .route-page-head { display: block; }
   .route-page-head h2 {
     margin: 0 0 2px; font-family: "Jua", "Pretendard", sans-serif;
     font-size: 20px; font-weight: 400; color: #3d2c24;
@@ -3422,7 +3432,10 @@ function renderDetail() {
   }
   const goRouteBtn = document.getElementById("detailGoRouteBtn");
   if (goRouteBtn) {
-    goRouteBtn.addEventListener("click", () => setPage("route"));
+    goRouteBtn.addEventListener("click", () => {
+      setPage("map");
+      setTimeout(() => { const t = document.getElementById("routeTray"); if (t) t.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
+    });
   }
   const delBtn = document.getElementById("deleteCustomBtn");
   if (delBtn) {
@@ -3540,7 +3553,10 @@ function renderMapQuickRouteBar() {
     + '</div>';
 
   const goBtn = bar.querySelector("#mqrGoRoute");
-  if (goBtn) goBtn.addEventListener("click", () => setPage("route"));
+  if (goBtn) goBtn.addEventListener("click", () => {
+    const t = document.getElementById("routeTray");
+    if (t) t.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   bar.querySelectorAll("[data-mqr-order]").forEach(sel => {
     sel.addEventListener("change", () => {
       const id = sel.dataset.mqrOrder;
@@ -5026,8 +5042,9 @@ function renderSavedHdMaps() {
   if (wrap.dataset.sig === sig) return;
   wrap.dataset.sig = sig;
   if (!list.length) {
-    wrap.style.display = "none";
-    wrap.innerHTML = "";
+    wrap.style.display = "block";
+    wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 만든 지도</div>'
+      + '<div style="padding:18px 14px;border:1.5px dashed #e6cfa8;border-radius:12px;background:#fff;color:#7e6659;font-size:13.5px;font-weight:700;line-height:1.7;text-align:center;">아직 만든 지도가 없어!<br>2. 경로에서 장소를 담고<br>[경로 저장 · 완성 지도 보기]를 누르면<br>여기에 이름이 쭉 떠.</div>';
     return;
   }
   wrap.style.display = "block";
