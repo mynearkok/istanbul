@@ -4833,7 +4833,7 @@ async function selectHdLightboxDay(day) {
     if (viewport) viewport.style.display = "none";
     if (pageNav) pageNav.style.display = "none";
     if (empty) empty.style.display = "block";
-    if (ttl) ttl.textContent = savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱";
+    if (ttl) ttl.textContent = "🐱 " + savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱";
     return;
   }
   if (viewport) viewport.style.display = "";
@@ -4849,7 +4849,7 @@ async function selectHdLightboxDay(day) {
     hdLbPageCount = 2;
     if (pageNav) pageNav.style.display = "flex";
     setHdLbPage(hdLbPage);
-    if (ttl) { ttl.style.transition = "none"; ttl.textContent = savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱"; ttl.style.opacity = "1"; }
+    if (ttl) { ttl.style.transition = "none"; ttl.textContent = "🐱 " + savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱"; ttl.style.opacity = "1"; }
     if (activeLightboxId) {
       const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, realImg: pair.realUrl, title: hdLbDynamic.baseTitle + suffix }) : x);
       saveSavedHdMaps(list);
@@ -4879,7 +4879,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   setHdLbPage(0);
   const empty = document.getElementById("hdLbEmptyNotice");
   if (empty) empty.style.display = "none";
-  const mapNameOnly = savedMapRegionName({ title: titleText || "" }) + " 🐱";
+  const mapNameOnly = "🐱 " + savedMapRegionName({ title: titleText || "" }) + " 🐱";
   if (ttl) ttl.textContent = mapNameOnly;
   if (toast) toast.textContent = mapNameOnly;
   renderHdLbDayTabs();
