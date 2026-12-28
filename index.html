@@ -4990,12 +4990,12 @@ function renderSavedHdMaps() {
   }
   const cityLabel = String(city.label || "").replace(/\(손그림\)/, "");
   wrap.style.display = "block";
-  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 ' + escapeHtml(cityLabel) + ' 저장한 그림지도 (' + list.length + '장) · 눌러서 크게 보기!</div>'
+  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 ' + escapeHtml(cityLabel) + ' 저장한 그림지도 (' + list.length + '장) · 눌러서 크게 보기! · 지울 땐 빨간 삭제 버튼</div>'
     + list.map(item =>
       '<div style="margin-bottom:10px;padding:8px;border-radius:12px;background:#fff;border:1px solid #ead8c6;">'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">'
-      + '<span style="font-size:12px;font-weight:800;color:#5a4335;">' + escapeHtml(item.title) + '</span>'
-      + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" style="border:0;background:none;color:#a08f81;font-weight:900;font-size:14px;cursor:pointer;">×</button>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">'
+      + '<span style="font-size:14px;font-weight:800;color:#5a4335;min-width:0;">' + escapeHtml(item.title) + '</span>'
+      + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 삭제" style="flex:0 0 auto;min-width:96px;min-height:48px;padding:10px 16px;border:2px solid #d64545;border-radius:12px;background:#fff1f1;color:#c62828;font-weight:900;font-size:16px;cursor:pointer;touch-action:manipulation;">🗑 삭제</button>'
       + '</div>'
       + '<img data-open-hdmap="' + escapeHtml(item.id) + '" src="' + item.img + '" alt="' + escapeHtml(item.title) + '" style="width:100%;height:auto;border-radius:9px;display:block;border:1px solid #f0e3d4;cursor:pointer;">'
       + '</div>'
@@ -5007,9 +5007,17 @@ function renderSavedHdMaps() {
     });
   });
   wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const next = loadSavedHdMaps().filter(x => x.id !== btn.dataset.delHdmap);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const allMaps = loadSavedHdMaps();
+      const target = allMaps.find(x => x.id === btn.dataset.delHdmap);
+      if (!target) { renderSavedHdMaps(); return; }
+      // Confirm once, naming the exact map, so only the intended one goes.
+      if (!window.confirm("'" + target.title + "'\n이 저장 지도만 지울까?")) return;
+      const next = allMaps.filter(x => x.id !== target.id);
       saveSavedHdMaps(next);
+      wrap.dataset.sig = "";
       renderSavedHdMaps();
     });
   });
