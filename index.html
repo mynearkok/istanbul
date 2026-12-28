@@ -1143,7 +1143,15 @@ const MUST_IDS = new Set([
 
 const USER_CITIES_KEY = "mynearkok_hybrid_user_cities_v1";
 let userCities = loadUserCities();
-let currentCityId = "myroute";
+// Remember the city being worked on across reloads, so "시작하기"
+// with no new destination returns to that same city/course (2026-12-28).
+let currentCityId = (() => {
+  try {
+    const saved = localStorage.getItem("mynearkok_current_city_v1");
+    if (saved && (userCities[saved] || BUILTIN_CITIES[saved])) return saved;
+  } catch (e) {}
+  return "myroute";
+})();
 let currentFilter = "all";
 let selectedId = null;
 let pinCalloutVisible = false; // speech-bubble label shown after tapping a pin
@@ -1852,6 +1860,7 @@ function finishPickUI() {
 function syncCityState() {
   userAdjustedMap = false;
   const city = getCity();
+  try { localStorage.setItem("mynearkok_current_city_v1", city.id); } catch (e) {}
   customPlaces = loadCustomPlaces(city.id);
   autoPlaces = loadAutoPlaces(city.id);
   nearbyCenter = loadNearbyCenter(city.id);
@@ -5517,8 +5526,12 @@ async function fetchLiveGatewayOptions(dest, trans) {
   goBtn.addEventListener("click", async () => {
     const dest = destInput.value.trim();
     if (!dest) {
-      msg.textContent = "먼저 가고 싶은 도시나 나라를 입력하거나 골라 줘!";
-      destInput.focus();
+      // No new destination: never block here. Go straight to the
+      // 2. 지도 tab with the city/course already being worked on
+      // (2026-12-28 request). Nothing is created or erased.
+      msg.textContent = "";
+      renderAll();
+      setPage("map");
       return;
     }
     const transEl = document.querySelector("#tsTransChips .ts-chip.active");
@@ -5534,16 +5547,11 @@ async function fetchLiveGatewayOptions(dest, trans) {
       }
     }
     if (gwOpts.length >= 2 && !userEditedStart) {
-      renderGatewayChips(gwOpts, "");
-      if (gwChipsBox) {
-        gwChipsBox.style.padding = "8px";
-        gwChipsBox.style.borderRadius = "12px";
-        gwChipsBox.style.border = "2px solid #d96b4d";
-        gwChipsBox.style.background = "#fff4eb";
-        gwChipsBox.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
-      msg.textContent = "잠깐! " + dest + "는 내리는 곳이 여러 곳이야 (" + gwOpts.join(" / ") + "). 위에서 먼저 골라 줘!";
-      return;
+      // Several arrival points: don't block the start button either.
+      // Take the first (main) one and keep going to the map; the
+      // chips stay visible on the start screen if she comes back.
+      startInput.value = gwOpts[0];
+      renderGatewayChips(gwOpts, gwOpts[0]);
     }
     if (gwChipsBox) {
       gwChipsBox.style.padding = "";
@@ -5579,7 +5587,12 @@ async function fetchLiveGatewayOptions(dest, trans) {
     }
 
     let targetId = null;
-    const existingUser = Object.values(userCities).find(c => c.label === dest);
+    // Reuse the city already being made for this destination (제주도=제주
+    // etc.) so its existing course is kept, never replaced by a blank one.
+    const destNorm = dest === "제주도" ? "제주" : dest;
+    const existingUser = Object.values(userCities).find(c =>
+      c.label === dest || c.label === destNorm
+      || (destNorm.length >= 2 && (c.label.includes(destNorm) || destNorm.includes(c.label))));
     const matchedBuiltin = Object.values(BUILTIN_CITIES).find(c => dest.includes(c.label) || c.label.includes(dest));
     if (existingUser) {
       targetId = existingUser.id;
@@ -5595,8 +5608,12 @@ async function fetchLiveGatewayOptions(dest, trans) {
     } else {
       const hit = startHit || await geocodePlace(dest);
       if (!hit) {
+        // Still go to the map (current city/course untouched) instead
+        // of leaving her stuck on the start screen.
         goBtn.disabled = false;
-        msg.textContent = "위치를 못 찾았어. 조금 더 큰 도시 이름으로 적어 줘! (예: 부산, 도쿄, 대만)";
+        msg.textContent = "'" + dest + "' 위치를 못 찾아서 만들던 지도로 왔어.";
+        renderAll();
+        setPage("map");
         return;
       }
       targetId = "u_" + Date.now();
@@ -5620,7 +5637,13 @@ async function fetchLiveGatewayOptions(dest, trans) {
     syncCityState();
 
     // Pin arrival/drop-off point as #1 starting stop in routeIds!
-    if (startPoint && startHit) {
+    // Only pin the arrival point when it isn't already in the course:
+    // re-starting a city must not delete/reorder the existing course.
+    const startAlreadyInRoute = routeIds.some(id => {
+      const p = getPlace(id);
+      return p && p.name === startPoint;
+    });
+    if (startPoint && startHit && !startAlreadyInRoute) {
       const startId = "start_" + Date.now();
       const startPin = {
         id: startId,
