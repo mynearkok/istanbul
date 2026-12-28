@@ -1735,13 +1735,21 @@ function saveDayMap(cid, m) {
 }
 function getTotalDays() {
   const b = loadTripBrief();
-  if (b && b.days === "당일치기") return 1;
-  if (b && b.days === "1박2일") return 2;
+  const d = b && b.days ? String(b.days) : "";
+  if (d === "당일치기") return 1;
+  if (d === "1박2일") return 2;
+  const m = d.match(/(\d+)\s*박\s*(\d+)?\s*일?/);
+  if (m) {
+    const nights = Number(m[1]);
+    const days = m[2] ? Number(m[2]) : (nights + 1);
+    if (nights >= 1 && days >= 2) return Math.min(days, 7);
+  }
+  if (/일주일/.test(d)) return 7;
   return 3;
 }
 function getPlaceDay(cid, pid, dm) {
   const d = dm[pid];
-  return (d === 1 || d === 2 || d === 3) ? d : 1;
+  return (d >= 1 && d <= Math.max(getTotalDays(), 3)) ? d : 1;
 }
 function renderDayTabs(city, dm) {
   const box = document.getElementById("dayTabs");
@@ -2372,7 +2380,7 @@ function koYa(word) {
   return ((c - 0xAC00) % 28 !== 0) ? "이야" : "야";
 }
 const PRESET_WATERCOLOR_MAPS = {
-  "시모노세키": "./assets/shimonoseki-watercolor-map.png",
+  "시모노세키": "./assets/shimonoseki-watercolor-map.jpg",
   "제주": "./map-jeju.png",
   "오사카": "./map-osaka.png",
   "신주쿠": "./map-shinjuku.png",
@@ -3229,6 +3237,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
   // One-line natural Korean parser (e.g. "시모노세키 배타고 가서 2박3일을 하려해")
   const quickInput = document.getElementById("tsQuickInput");
   const quickBtn = document.getElementById("tsQuickBtn");
+  let exactDaysLabel = ""; // 입력한 그대로의 기간 표기 (예: "3박4일")
   function parseQuickSentence() {
     const raw = (quickInput.value || "").trim();
     if (!raw) return;
@@ -3256,11 +3265,27 @@ async function fetchLiveGatewayOptions(dest, trans) {
     // 3) Auto-fill arrival gateway!
     userEditedStart = false;
     autoFillGateway();
-    // 4) Days
+    // 4) Days — 칩은 2박3일+ 하나지만, 입력한 정확한 기간(3박4일·4박5일 등)은 brief.days에 그대로 보존
     let foundDays = "";
-    if (/(당일|하루|반나절)/.test(raw)) foundDays = "당일치기";
-    else if (/(1박|일박)/.test(raw)) foundDays = "1박2일";
-    else if (/(2박|3박|4박|이박|삼박|사박|일주일)/.test(raw)) foundDays = "2박3일+";
+    let exactDays = "";
+    const koNum = { "일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9 };
+    const toNum = (t) => (/^\d+$/.test(t) ? Number(t) : (koNum[t] || 0));
+    const dayMatch = raw.match(/(\d+|[일이삼사오육칠팔구])\s*박\s*(\d+|[일이삼사오육칠팔구])?\s*일?/);
+    if (/(당일치기|당일|하루|반나절)/.test(raw)) {
+      foundDays = "당일치기";
+      exactDays = "당일치기";
+    } else if (dayMatch) {
+      const nights = toNum(dayMatch[1]);
+      if (nights >= 1) {
+        const totalDays = dayMatch[2] ? toNum(dayMatch[2]) : (nights + 1);
+        exactDays = nights + "박" + totalDays + "일";
+        foundDays = nights === 1 ? "1박2일" : "2박3일+";
+      }
+    } else if (/일주일/.test(raw)) {
+      foundDays = "2박3일+";
+      exactDays = "일주일";
+    }
+    exactDaysLabel = exactDays;
     if (foundDays) {
       document.querySelectorAll("#tsDaysChips .ts-chip").forEach(c => c.classList.toggle("active", c.dataset.days === foundDays));
     }
@@ -3291,7 +3316,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
     if (destInput.value) parts.push(destInput.value);
     if (foundTrans) parts.push(foundTrans);
     if (startInput.value) parts.push("하차:" + startInput.value);
-    if (foundDays) parts.push(foundDays);
+    if (foundDays) parts.push(exactDays || foundDays);
     if (foundWho) parts.push(foundWho);
     const missing = [];
     if (!destInput.value) missing.push("어디로 가는지");
@@ -3336,6 +3361,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
   document.querySelectorAll("#tsDaysChips [data-days]").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("#tsDaysChips .ts-chip").forEach(c => c.classList.toggle("active", c === btn));
+      exactDaysLabel = "";
     });
   });
   document.querySelectorAll("#tsWhoChips [data-who]").forEach(btn => {
@@ -3418,7 +3444,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
       transport,
       startPoint,
       vibes,
-      days: daysEl ? daysEl.dataset.days : "",
+      days: exactDaysLabel || (daysEl ? daysEl.dataset.days : ""),
       who: whoEl ? whoEl.dataset.who : ""
     };
     saveTripBrief(brief);
