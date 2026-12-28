@@ -749,6 +749,10 @@
     <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;">완성~! 🎉</div>
     <img id="hdLightboxImg" src="" alt="완성 그림지도" style="max-width:100%;max-height:82vh;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;">
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;">
+      <button type="button" id="hdLbRedrawBtn" style="padding:10px 16px;border-radius:999px;border:0;background:#d96b4d;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">🔄 새 그림으로 다시 그리기</button>
+      <button type="button" id="hdLbGoMapBtn" style="padding:10px 16px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;">🗺️ 지도에서 보기</button>
+    </div>
   </div>
   <nav class="bottom-nav" id="bottomNav" aria-label="화면 이동">
     <button type="button" class="bnav-btn active" data-nav="start">
@@ -2577,12 +2581,14 @@ function loadSavedHdMaps() {
 function saveSavedHdMaps(arr) {
   try { localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(arr.slice(0, 10))); } catch (e) {}
 }
-function openHdLightbox(imgSrc, titleText) {
+let activeLightboxId = null;
+function openHdLightbox(imgSrc, titleText, itemId) {
   const lb = document.getElementById("hdLightbox");
   const img = document.getElementById("hdLightboxImg");
   const ttl = document.getElementById("hdLightboxTitle");
   const toast = document.getElementById("hdFinishToast");
   if (!lb || !img) return;
+  activeLightboxId = itemId || null;
   img.src = imgSrc;
   if (ttl) ttl.textContent = titleText || "";
   lb.style.display = "flex";
@@ -2603,8 +2609,41 @@ function openHdLightbox(imgSrc, titleText) {
 (function initHdLightboxClose() {
   const lb = document.getElementById("hdLightbox");
   const cb = document.getElementById("hdLightboxClose");
+  const redrawBtn = document.getElementById("hdLbRedrawBtn");
+  const goMapBtn = document.getElementById("hdLbGoMapBtn");
   if (cb) cb.addEventListener("click", () => { lb.style.display = "none"; });
   if (lb) lb.addEventListener("click", (e) => { if (e.target === lb) lb.style.display = "none"; });
+  if (goMapBtn) goMapBtn.addEventListener("click", () => {
+    lb.style.display = "none";
+    setPage("map");
+  });
+  if (redrawBtn) redrawBtn.addEventListener("click", () => {
+    const city = getCity();
+    const dm = loadDayMap(city.id);
+    const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
+      .map(id => getPlace(id)).filter(Boolean);
+    if (!places.length) return;
+    drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter);
+    const cv = document.getElementById("hdCanvas");
+    if (!cv) return;
+    const newUrl = cv.toDataURL("image/jpeg", 0.78);
+    const imgEl = document.getElementById("hdLightboxImg");
+    if (imgEl) imgEl.src = newUrl;
+    if (activeLightboxId) {
+      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: newUrl }) : x);
+      saveSavedHdMaps(list);
+      renderSavedHdMaps();
+    }
+    const toast = document.getElementById("hdFinishToast");
+    if (toast) {
+      toast.style.transition = "none"; toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.65)";
+      void toast.offsetWidth;
+      toast.style.transition = "opacity .35s ease,transform .42s cubic-bezier(.22,1.45,.36,1)";
+      toast.style.opacity = "1"; toast.style.transform = "translate(-50%,-50%) scale(1.06)";
+      setTimeout(() => { toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.92)"; }, 1500);
+    }
+    playMeow();
+  });
 })();
 
 function renderSavedHdMaps() {
@@ -2630,7 +2669,7 @@ function renderSavedHdMaps() {
   wrap.querySelectorAll("[data-open-hdmap]").forEach(imgEl => {
     imgEl.addEventListener("click", () => {
       const found = loadSavedHdMaps().find(x => x.id === imgEl.dataset.openHdmap);
-      if (found) openHdLightbox(found.img, found.title);
+      if (found) openHdLightbox(found.img, found.title, found.id);
     });
   });
   wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
