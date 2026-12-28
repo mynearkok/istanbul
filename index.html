@@ -990,7 +990,28 @@ let autoLoadingCity = null;
 let routeIds = [];
 
 // Lazy Leaflet map (for non-illustrated cities)
-let leafletMap = null, markerLayer = null, routeLayer = null;
+let leafletMap = null, markerLayer = null, routeLayer = null, pickTempMarker = null;
+function clearPickTempMarker() {
+  if (pickTempMarker && leafletMap) {
+    try { leafletMap.removeLayer(pickTempMarker); } catch (e) {}
+    pickTempMarker = null;
+  }
+}
+function setPickedOsmPos(lat, lng) {
+  pendingPos = { lat, lng };
+  clearPickTempMarker();
+  if (leafletMap) {
+    const icon = L.divIcon({
+      className: "",
+      html: '<div style="width:32px;height:32px;border-radius:999px;background:#d96b4d;color:#fff;font-size:17px;font-weight:900;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3);">📍</div>',
+      iconSize: [32, 32],
+      iconAnchor: [16, 28]
+    });
+    pickTempMarker = L.marker([lat, lng], { icon, zIndexOffset: 1200 }).addTo(leafletMap);
+  }
+  playMeow();
+  finishPickUI();
+}
 function ensureLeaflet() {
   if (leafletMap) return;
   leafletMap = L.map("realMap", { zoomControl: true }).setView([35.1796, 129.0756], 12);
@@ -1004,8 +1025,7 @@ function ensureLeaflet() {
 
   leafletMap.on("click", (e) => {
     if (!isPicking || getCity().mode !== "osm") return;
-    pendingPos = { lat: e.latlng.lat, lng: e.latlng.lng };
-    finishPickUI();
+    setPickedOsmPos(e.latlng.lat, e.latlng.lng);
   });
   leafletMap.on("zoomend", () => {
     if (getCity().mode !== "osm") return;
@@ -1655,8 +1675,11 @@ function renderOsmMap(skipFit) {
       iconAnchor: [size / 2, size * 0.72]
     });
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
-    m.on("click", () => {
-      if (isPicking) return;
+    m.on("click", (e) => {
+      if (isPicking) {
+        if (getCity().mode === "osm" && e && e.latlng) setPickedOsmPos(e.latlng.lat, e.latlng.lng);
+        return;
+      }
       playMeow();
       selectedId = p.id;
       focusSingleId = p.id;
@@ -2356,7 +2379,7 @@ document.getElementById("hdEditBtn").addEventListener("click", () => {
 document.getElementById("hdAddBtn").addEventListener("click", () => {
   setPage("map");
   setTimeout(() => {
-    const inp = document.getElementById("customName");
+    const inp = document.getElementById("customPlaceInput");
     if (inp) { inp.scrollIntoView({ behavior: "smooth", block: "center" }); inp.focus(); }
   }, 160);
 });
@@ -2489,6 +2512,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
   routeIds.push(np.id);
   selectedId = np.id;
   pendingPos = null;
+  clearPickTempMarker();
   pickBtn.classList.remove("active");
   pickBtn.textContent = "지도에서 찍기";
   pickCoordText.textContent = "추가됐어! 계속 넣거나 지도에서 찍어도 돼.";
