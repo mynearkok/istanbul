@@ -870,9 +870,18 @@
             <option value="exp">체험·야경</option>
             <option value="airbnb">숙소·펜션</option>
             <option value="near">주변 상가</option>
+            <option value="custom">몽이 별핀</option>
           </select>
           <span id="pickCoordText" style="flex:1;min-width:0;">이름 치면 자동 검색!</span>
           <button type="button" class="pick-btn" id="pickMapBtn">직접 찍기</button>
+        </div>
+        <div id="catPinPicker" aria-label="고양이 핀 고르기" style="display:flex;gap:6px;margin-top:8px;overflow-x:auto;padding-bottom:2px;">
+          <button type="button" class="cat-pin-opt" data-cat-opt="custom" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;"><img src="pin-custom.png" alt="몽이" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">몽이</span></button>
+          <button type="button" class="cat-pin-opt active" data-cat-opt="visit" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:2px solid #d96b4d;background:#fff4eb;cursor:pointer;"><img src="pin-visit.png" alt="명소" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">명소</span></button>
+          <button type="button" class="cat-pin-opt" data-cat-opt="market" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;"><img src="pin-market.png" alt="맛집" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">맛집</span></button>
+          <button type="button" class="cat-pin-opt" data-cat-opt="exp" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;"><img src="pin-exp.png" alt="체험" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">체험</span></button>
+          <button type="button" class="cat-pin-opt" data-cat-opt="airbnb" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;"><img src="pin-airbnb.png" alt="숙소" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">숙소</span></button>
+          <button type="button" class="cat-pin-opt" data-cat-opt="near" style="flex:1 0 48px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;"><img src="pin-near.png" alt="상가" style="width:28px;height:28px;object-fit:contain;"><span style="font-size:10px;font-weight:800;color:#5a4335;">상가</span></button>
         </div>
       </form>
 
@@ -1463,6 +1472,8 @@ function setPickedOsmPos(lat, lng) {
   const city = getCity();
   const catSel = document.getElementById("customCatSelect");
   const pickedCat = (catSel && catSel.value) ? catSel.value : "visit";
+  const nameInput = document.getElementById("customPlaceInput");
+  const typedName = (nameInput ? nameInput.value : "").trim();
   const seq = customPlaces.length + 1;
   const nid = "c_" + Date.now();
   const np = {
@@ -1471,7 +1482,7 @@ function setPickedOsmPos(lat, lng) {
     cat: pickedCat,
     isCustom: true,
     area: city.label + " · 내가 콕 한 곳",
-    name: "내가 콕 한 곳 " + seq,
+    name: typedName || ("내가 콕 한 곳 " + seq),
     lat, lng,
     desc: "지도에서 한 번 콕 찍어 바로 저장된 자리야! 필요하면 상세 화면에서 삭제하거나 새로 추가해 줘."
   };
@@ -1488,6 +1499,7 @@ function setPickedOsmPos(lat, lng) {
   saveCustomPlaces(city.id, customPlaces);
   saveRoute(city.id, routeIds);
   isPicking = false;
+  if (nameInput) nameInput.value = "";
   document.getElementById("mapWrap").classList.remove("picking");
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
@@ -1704,9 +1716,22 @@ function bindUserDescEditor(root, place) {
   btn.addEventListener("click", e => {
     e.stopPropagation();
     const ok = setUserDesc(place, ta.value);
+    const trimmed = String(ta.value || "").trim();
+    if (ok && trimmed && place.isCustom) {
+      const target = customPlaces.find(x => x.id === place.id);
+      if (target) {
+        const shortName = trimmed.replace(/\s+/g, " ").slice(0, 24);
+        target.name = shortName;
+        target.desc = trimmed;
+        place.name = shortName;
+        saveCustomPlaces(getCity().id, customPlaces);
+      }
+    }
     if (msg) msg.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해";
-    // Refresh bubble/detail text without moving the map or closing anything.
+    // Refresh bubble/detail text & quick route bar without moving the map.
     renderPinCallout();
+    renderMapQuickRouteBar();
+    renderDirectory();
     const db = document.getElementById("detailBox");
     if (db && !db.contains(ta)) renderDetail();
     document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해"; });
@@ -5261,6 +5286,29 @@ document.getElementById("creatorForm").addEventListener("submit", async (e) => {
 const pickBtn = document.getElementById("pickMapBtn");
 const pickCoordText = document.getElementById("pickCoordText");
 const mapWrap = document.getElementById("mapWrap");
+
+// Cat pin thumbnail picker synced with #customCatSelect
+(function wireCatPinPicker() {
+  const picker = document.getElementById("catPinPicker");
+  const catSel = document.getElementById("customCatSelect");
+  if (!picker || !catSel) return;
+  const syncUI = (val) => {
+    picker.querySelectorAll("[data-cat-opt]").forEach(btn => {
+      const active = btn.dataset.catOpt === val;
+      btn.classList.toggle("active", active);
+      btn.style.border = active ? "2px solid #d96b4d" : "1.5px solid var(--line)";
+      btn.style.background = active ? "#fff4eb" : "#fff";
+    });
+  };
+  picker.querySelectorAll("[data-cat-opt]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      catSel.value = btn.dataset.catOpt;
+      syncUI(catSel.value);
+      playMeow();
+    });
+  });
+  catSel.addEventListener("change", () => syncUI(catSel.value));
+})();
 
 pickBtn.addEventListener("click", () => {
   // Picture map is view-only: picking is real-map only (2026-12-28).
