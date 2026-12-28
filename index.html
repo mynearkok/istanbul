@@ -5408,13 +5408,27 @@ function renderSavedHdMaps() {
       e.stopPropagation();
       const found = loadSavedHdMaps().find(x => x.id === btn.dataset.editHdmap);
       if (!found) return;
-      if (found.cityId && (userCities[found.cityId] || BUILTIN_CITIES[found.cityId])) {
-        currentCityId = found.cityId;
-        activeDayFilter = 1;
-        selectedId = null;
-        focusSingleId = null;
-        syncCityState();
+      const allMapCities = Object.assign({}, BUILTIN_CITIES, userCities);
+      let targetId = (found.cityId && allMapCities[found.cityId]) ? found.cityId : null;
+      if (!targetId) {
+        const wantName = String(savedMapRegionName(found) || found.cityLabel || "").replace(/\s+/g, "").toLowerCase();
+        if (wantName) {
+          targetId = Object.keys(allMapCities).find(k => {
+            const c = allMapCities[k];
+            const lbl = String((c && c.label) || k).replace(/\s+/g, "").toLowerCase();
+            return lbl === wantName || lbl.includes(wantName) || wantName.includes(lbl);
+          }) || null;
+        }
       }
+      if (!targetId) {
+        alert("이 카드('" + savedMapRegionName(found) + "')의 원래 도시 정보가 지워졌어. 1. 시작에서 다시 만들어 줘!");
+        return;
+      }
+      currentCityId = targetId;
+      activeDayFilter = 1;
+      selectedId = null;
+      focusSingleId = null;
+      syncCityState();
       setPage("map");
       renderAll();
     });
