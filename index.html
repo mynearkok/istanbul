@@ -730,9 +730,107 @@
     display: inline-block; margin-left: 3px; padding: 0 6px; border-radius: 999px;
     background: #d96b4d; color: #fff; font-size: 10.5px; font-weight: 800; line-height: 16px;
   }
+
+  /* ===== 마니콕 시작 화면 (한 브라우저 세션에 한 번) ===== */
+  html.splash-open, html.splash-open body { overflow: hidden; }
+  #appSplash {
+    position: fixed; inset: 0; z-index: 9500;
+    display: flex; align-items: center; justify-content: center;
+    padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    background-color: #fff8f1;
+    background-image: radial-gradient(120% 90% at 50% 0%, #fffdf8 0%, #fff8f1 55%, #fdeede 100%);
+    opacity: 1; transition: opacity .28s ease;
+    overflow: hidden; overscroll-behavior: contain; touch-action: manipulation;
+    cursor: pointer; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #appSplash.is-hiding { opacity: 0; pointer-events: none; }
+  #appSplash::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(circle at 12% 12%, rgba(217,107,77,.10) 0 7px, transparent 8px),
+      radial-gradient(circle at 88% 18%, rgba(47,124,142,.10) 0 7px, transparent 8px),
+      radial-gradient(circle at 84% 88%, rgba(201,138,46,.10) 0 7px, transparent 8px),
+      radial-gradient(circle at 14% 84%, rgba(88,129,100,.10) 0 7px, transparent 8px);
+  }
+  .splash-inner {
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column; align-items: center;
+    width: 100%; max-width: 480px; text-align: center;
+    animation: splashPop .42s cubic-bezier(.22,1.2,.36,1) both;
+  }
+  @keyframes splashPop {
+    from { opacity: 0; transform: translateY(10px) scale(.97); }
+    to { opacity: 1; transform: none; }
+  }
+  #appSplash img {
+    display: block; width: auto; height: auto;
+    max-width: min(92vw, 480px); max-height: 56vh;
+    border-radius: 26px; border: 4px solid #fffdf9;
+    box-shadow: 0 18px 44px rgba(120,78,46,.22), 0 4px 12px rgba(120,78,46,.10);
+    background: #fff;
+  }
+  .splash-tagline {
+    margin: 18px 0 0;
+    font-family: "Jua", "Pretendard", sans-serif;
+    font-size: clamp(16px, 4.6vw, 20px);
+    color: #5a4335; line-height: 1.4; letter-spacing: -0.01em;
+    word-break: keep-all;
+  }
+  #appSplashStartBtn {
+    position: relative; z-index: 1;
+    margin-top: 18px; min-height: 56px; padding: 15px 34px;
+    border: 0; border-radius: 999px;
+    background: linear-gradient(180deg, #e57c5c 0%, #d96b4d 100%);
+    color: #fff; font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
+    box-shadow: 0 10px 24px rgba(217,107,77,.38), inset 0 1px 0 rgba(255,255,255,.35);
+    cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #appSplashStartBtn:active { transform: scale(.96); box-shadow: 0 6px 14px rgba(217,107,77,.34); }
+  #appSplashStartBtn:focus-visible { outline: 3px solid #2f7c8e; outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    .splash-inner { animation: none; }
+    #appSplash { transition: none; }
+  }
 </style>
 </head>
 <body data-page="start">
+<!-- 마니콕 시작 화면: 한 브라우저 세션에 한 번만 보여 줘요 (새로고침해도 안 막힘) -->
+<div id="appSplash" role="dialog" aria-modal="true" aria-label="마니콕 시작 화면">
+  <div class="splash-inner">
+    <img id="appSplashImg" src="./assets/manikok-splash.jpg" alt="마니콕 — 몽이와 라미가 함께하는 여행 지도" width="661" height="438" decoding="async" fetchpriority="high">
+    <p class="splash-tagline">여행이 처음이어도, 언어를 몰라도 척척!</p>
+    <button type="button" id="appSplashStartBtn">여행 지도 시작하기 🐾</button>
+  </div>
+</div>
+<script>
+(function () {
+  var el = document.getElementById("appSplash");
+  if (!el) return;
+  var KEY = "manikok_splash_seen_v1";
+  var seen = false;
+  try { seen = sessionStorage.getItem(KEY) === "1"; } catch (e) {}
+  if (seen) { el.style.display = "none"; el.setAttribute("aria-hidden", "true"); return; }
+  document.documentElement.classList.add("splash-open");
+  var closing = false;
+  function closeSplash() {
+    if (closing) return;
+    closing = true;
+    try { sessionStorage.setItem(KEY, "1"); } catch (e) {}
+    el.classList.add("is-hiding");
+    el.setAttribute("aria-hidden", "true");
+    document.documentElement.classList.remove("splash-open");
+    setTimeout(function () {
+      el.style.display = "none";
+      el.classList.remove("is-hiding");
+    }, 300);
+  }
+  el.addEventListener("click", closeSplash);
+})();
+</script>
 <div class="wrap">
   <header>
     <div class="brand">
