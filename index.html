@@ -2243,12 +2243,14 @@ function renderMapQuickRouteBar() {
     bar.innerHTML = "";
     return;
   }
+  const prevScroller = bar.querySelector("[data-mqr-scroll]");
+  const prevScrollLeft = prevScroller ? prevScroller.scrollLeft : 0;
   bar.style.display = "block";
   bar.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:8px;">'
     + '<span style="font-size:12px;font-weight:800;color:#8a3d1f;">📍 지도 보면서 순서 바꾸기 (' + items.length + '곳)</span>'
     + '<button type="button" id="mqrGoRoute" style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;border:1px solid #d96b4d;background:#fff4eb;color:#8a3d1f;cursor:pointer;">전체 경로 보기 ›</button>'
     + '</div>'
-    + '<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;">'
+    + '<div data-mqr-scroll="1" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;">'
     + items.map((p, idx) => {
       const selOpts = items.map((_, i) => '<option value="' + i + '"' + (i === idx ? ' selected' : '') + '>' + (i + 1) + '</option>').join("");
       const activeBorder = (selectedId === p.id) ? "border:2px solid #d96b4d;background:#fff4eb;" : "border:1px solid var(--line);background:#fff;";
@@ -2271,7 +2273,7 @@ function renderMapQuickRouteBar() {
       routeIds.splice(curIdx, 1);
       routeIds.splice(targetIdx, 0, id);
       saveRoute(getCity().id, routeIds);
-      renderAll();
+      renderAll(true);
     });
   });
   bar.querySelectorAll("[data-mqr-focus]").forEach(btn => {
@@ -2284,7 +2286,7 @@ function renderMapQuickRouteBar() {
         leafletMap.panTo([p.lat, p.lng], { animate: true });
       }
       playMeow();
-      renderAll();
+      renderAll(true);
     });
   });
   bar.querySelectorAll("[data-mqr-del]").forEach(btn => {
@@ -2292,12 +2294,16 @@ function renderMapQuickRouteBar() {
       toggleRoute(btn.dataset.mqrDel);
     });
   });
+  const nextScroller = bar.querySelector("[data-mqr-scroll]");
+  if (nextScroller && prevScrollLeft > 0) {
+    nextScroller.scrollLeft = prevScrollLeft;
+  }
 }
 
-function renderAll() {
+function renderAll(keepMapView) {
   renderCityBar();
   renderPresets();
-  if (getCity().mode === "osm") renderOsmMap();
+  if (getCity().mode === "osm") renderOsmMap(Boolean(keepMapView));
   else renderIllustMap();
   renderMapQuickRouteBar();
   renderRouteTray();
