@@ -4959,9 +4959,7 @@ async function openFinishedMapForCurrentRoute() {
   const pair = await renderFinishedPair(city, routePlaces, brief, activeDayFilter);
   const baseTitle = title + (pair.bgImg ? " · 수채화 완성본" : "");
   const nid = "hd_" + Date.now();
-  const list = loadSavedHdMaps();
-  list.unshift({ id: nid, title: baseTitle, img: pair.pictureUrl, realImg: pair.realUrl, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: routePlaces.length });
-  saveSavedHdMaps(list);
+  upsertSavedHdMap({ id: nid, title: baseTitle, img: pair.pictureUrl, realImg: pair.realUrl, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: routePlaces.length });
   renderSavedHdMaps();
   openHdLightbox(pair.pictureUrl, baseTitle, nid,
     { cityId: city.id, baseTitle, day: activeDayFilter }, pair.realUrl);
@@ -5271,6 +5269,24 @@ function savedMapMetaText(item) {
   if (item && item.placeCount) parts.push(item.placeCount + "곳");
   return parts.join(" · ");
 }
+function sameDateKey(ts) {
+  const d = new Date(ts || Date.now());
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function upsertSavedHdMap(entry) {
+  const list = loadSavedHdMaps();
+  const keyCity = String(entry.cityLabel || savedMapRegionName(entry) || "").trim();
+  const keyDate = sameDateKey(entry.createdAt);
+  const existingIdx = list.findIndex(x =>
+    String(x.cityLabel || savedMapRegionName(x) || "").trim() === keyCity &&
+    sameDateKey(x.createdAt) === keyDate
+  );
+  if (existingIdx >= 0) {
+    list.splice(existingIdx, 1);
+  }
+  list.unshift(entry);
+  saveSavedHdMaps(list);
+}
 function renderSavedHdMaps() {
   const wrap = document.getElementById("savedHdMapsWrap");
   if (!wrap) return;
@@ -5300,7 +5316,8 @@ function renderSavedHdMaps() {
         + '<span style="min-width:0;"><span style="display:block;font-size:18px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📍 ' + escapeHtml(name) + '</span>'
         + (meta ? '<span style="display:block;margin-top:2px;font-size:12px;font-weight:700;color:#8a6f5c;">' + escapeHtml(meta) + '</span>' : '')
         + '</span><span style="flex:0 0 auto;font-size:20px;font-weight:900;color:#d96b4d;">›</span></button>'
-        + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 삭제" style="flex:0 0 auto;min-width:64px;padding:8px 10px;border:1.5px solid #d64545;border-radius:12px;background:#fff1f1;color:#c62828;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;">🗑 삭제</button>'
+        + '<button type="button" data-edit-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 수정" style="flex:0 0 auto;min-width:58px;padding:8px 9px;border:1.5px solid #d9b89c;border-radius:12px;background:#fffaf4;color:#8a3d1f;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;">✏️ 수정</button>'
+        + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 삭제" style="flex:0 0 auto;min-width:58px;padding:8px 9px;border:1.5px solid #d64545;border-radius:12px;background:#fff1f1;color:#c62828;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;">🗑 삭제</button>'
         + '</div>';
     }).join("");
   wrap.querySelectorAll("[data-open-hdmap]").forEach(btn => {
@@ -5313,6 +5330,23 @@ function renderSavedHdMaps() {
         const firstTab = document.querySelector("#hdLbDayTabs button");
         if (firstTab) setTimeout(() => { firstTab.click(); }, 40);
       }
+    });
+  });
+  wrap.querySelectorAll("[data-edit-hdmap]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const found = loadSavedHdMaps().find(x => x.id === btn.dataset.editHdmap);
+      if (!found) return;
+      if (found.cityId && (userCities[found.cityId] || BUILTIN_CITIES[found.cityId])) {
+        currentCityId = found.cityId;
+        activeDayFilter = 1;
+        selectedId = null;
+        focusSingleId = null;
+        syncCityState();
+      }
+      setPage("map");
+      renderAll();
     });
   });
   wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
@@ -5349,9 +5383,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
     const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
     const nid = "hd_" + Date.now();
-    const list = loadSavedHdMaps();
-    list.unshift({ id: nid, title, img: dataUrl, realImg: pair ? pair.realUrl : null, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: places.length });
-    saveSavedHdMaps(list);
+    upsertSavedHdMap({ id: nid, title, img: dataUrl, realImg: pair ? pair.realUrl : null, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: places.length });
     renderSavedHdMaps();
     openHdLightbox(dataUrl, title, nid, places.length ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null, pair ? pair.realUrl : null);
     if (msg) msg.textContent = "✅ 앱 안에 저장 완료! 아래 [앱에 저장한 그림지도]에서 언제든 크게 볼 수 있어.";
