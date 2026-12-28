@@ -1498,7 +1498,7 @@ function setPickedOsmPos(lat, lng) {
   routeIds.push(nid);
   {
     const dmPick = loadDayMap(city.id);
-    dmPick[nid] = activeDayFilter >= 1 ? activeDayFilter : 1;
+    addPlaceDay(dmPick, city.id, nid, activeDayFilter >= 1 ? activeDayFilter : 1);
     saveDayMap(city.id, dmPick);
   }
   selectedId = nid;
@@ -1784,7 +1784,7 @@ function bindUserDescEditor(root, place) {
     }
     if (activeDayFilter >= 1) {
       const dmSave = loadDayMap(cityId);
-      dmSave[place.id] = activeDayFilter;
+      addPlaceDay(dmSave, cityId, place.id, activeDayFilter);
       saveDayMap(cityId, dmSave);
     }
     const dayHint = activeDayFilter >= 1 ? (activeDayFilter + "일차에 ") : "";
@@ -2309,7 +2309,7 @@ function renderCityBar() {
   const keys = Object.keys(userCities);
   const city = getCity();
   const dm = loadDayMap(city.id);
-  const maxD = Math.max(getTotalDays(), ...routeIds.map(id => getPlaceDay(city.id, id, dm)), 3);
+  const maxD = Math.max(getTotalDays(), ...routeIds.flatMap(id => getPlaceDays(city.id, id, dm)), 3);
   if (activeDayFilter > maxD) activeDayFilter = 0;
 
   let html = "";
@@ -2318,7 +2318,7 @@ function renderCityBar() {
   } else {
     html += '<span style="font-size:13px;font-weight:900;color:#5a4335;padding:6px 6px 6px 2px;white-space:nowrap;">' + escapeHtml(city.label) + '</span>';
     for (let d = 1; d <= maxD; d++) {
-      const cnt = routeIds.filter(id => getPlaceDay(city.id, id, dm) === d).length;
+      const cnt = routeIds.filter(id => isPlaceInDay(city.id, id, dm, d)).length;
       const isAct = activeDayFilter === d;
       html += '<button type="button" class="city-tab' + (isAct ? " active" : "") + '" data-top-day="' + d + '" style="white-space:nowrap;">'
         + d + '일' + (cnt ? ' (' + cnt + ')' : '')
@@ -2981,7 +2981,7 @@ function activeRouteIdsForDay() {
   if (activeDayFilter <= 0) return routeIds;
   const city = getCity();
   const dm = loadDayMap(city.id);
-  return routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter);
+  return routeIds.filter(id => isPlaceInDay(city.id, id, dm, activeDayFilter));
 }
 
 function renderOsmMap(skipFit) {
@@ -3143,9 +3143,38 @@ function getTotalDays() {
   if (/일주일/.test(d)) return 7;
   return 3;
 }
+function getPlaceDays(cid, pid, dm) {
+  const maxD = Math.max(getTotalDays(), 3);
+  const raw = dm[pid];
+  if (Array.isArray(raw)) {
+    const clean = Array.from(new Set(raw.map(Number).filter(n => n >= 1 && n <= Math.max(maxD, 7)))).sort((a, b) => a - b);
+    return clean.length ? clean : [1];
+  }
+  const d = Number(raw);
+  return (d >= 1 && d <= Math.max(maxD, 7)) ? [d] : [1];
+}
 function getPlaceDay(cid, pid, dm) {
-  const d = dm[pid];
-  return (d >= 1 && d <= Math.max(getTotalDays(), 3)) ? d : 1;
+  return getPlaceDays(cid, pid, dm)[0];
+}
+function isPlaceInDay(cid, pid, dm, day) {
+  if (day <= 0) return true;
+  return getPlaceDays(cid, pid, dm).indexOf(day) >= 0;
+}
+function addPlaceDay(dm, cid, pid, day) {
+  if (!day || day < 1) return;
+  const days = getPlaceDays(cid, pid, dm);
+  if (days.indexOf(day) < 0) days.push(day);
+  days.sort((a, b) => a - b);
+  dm[pid] = days;
+}
+function removePlaceDay(dm, cid, pid, day) {
+  const days = getPlaceDays(cid, pid, dm).filter(d => d !== day);
+  if (days.length > 0) {
+    dm[pid] = days;
+    return false; // still exists on another day
+  }
+  delete dm[pid];
+  return true; // removed from all days
 }
 function renderDayTabs(city, dm) {
   const box = document.getElementById("dayTabs");
@@ -3598,13 +3627,26 @@ function renderDetail() {
 function toggleRoute(id) {
   const city = getCity();
   const idx = routeIds.indexOf(id);
-  if (idx >= 0) {
-    routeIds.splice(idx, 1);
+  const dm = loadDayMap(city.id);
+  if (activeDayFilter >= 1) {
+    if (idx >= 0 && isPlaceInDay(city.id, id, dm, activeDayFilter)) {
+      // Remove only from the active day; remove from routeIds if no days remain.
+      const noneLeft = removePlaceDay(dm, city.id, id, activeDayFilter);
+      saveDayMap(city.id, dm);
+      if (noneLeft) routeIds.splice(idx, 1);
+    } else {
+      if (idx < 0) routeIds.push(id);
+      addPlaceDay(dm, city.id, id, activeDayFilter);
+      saveDayMap(city.id, dm);
+    }
   } else {
-    routeIds.push(id);
-    if (activeDayFilter >= 1) {
-      const dm = loadDayMap(city.id);
-      dm[id] = activeDayFilter;
+    if (idx >= 0) {
+      routeIds.splice(idx, 1);
+      delete dm[id];
+      saveDayMap(city.id, dm);
+    } else {
+      routeIds.push(id);
+      addPlaceDay(dm, city.id, id, 1);
       saveDayMap(city.id, dm);
     }
   }
@@ -4865,7 +4907,7 @@ async function openFinishedMapForCurrentRoute() {
     return false;
   }
   const daySource = activeDayFilter > 0
-    ? routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter)
+    ? routeIds.filter(id => isPlaceInDay(city.id, id, dm, activeDayFilter))
     : routeIds;
   const sourceIds = daySource.length ? daySource : routeIds;
   const routePlaces = sourceIds.map(id => getPlace(id)).filter(Boolean);
@@ -4943,7 +4985,7 @@ function getCityRouteForDay(cityId, day) {
   const all = city.places.concat(loadAutoPlaces(cityId), loadCustomPlaces(cityId));
   const dm = loadDayMap(cityId);
   const route = (cityId === currentCityId) ? routeIds.slice() : loadRoute(cityId);
-  const ids = day === 0 ? route : route.filter(id => getPlaceDay(cityId, id, dm) === day);
+  const ids = day === 0 ? route : route.filter(id => isPlaceInDay(cityId, id, dm, day));
   return ids.map(id => all.find(p => p.id === id)).filter(Boolean);
 }
 function renderHdLbDayTabs() {
@@ -4955,11 +4997,11 @@ function renderHdLbDayTabs() {
   if (!city) { box.style.display = "none"; return; }
   const dm = loadDayMap(cid);
   const route = (cid === currentCityId) ? routeIds.slice() : loadRoute(cid);
-  const usedDays = route.length ? route.map(id => getPlaceDay(cid, id, dm)) : [1];
+  const usedDays = route.length ? route.flatMap(id => getPlaceDays(cid, id, dm)) : [1];
   const maxDay = Math.max(1, getTotalDays(), ...usedDays);
   const tabs = [{ d: 0, label: "전체", cnt: route.length }];
   for (let d = 1; d <= maxDay; d++) {
-    tabs.push({ d, label: d + "일차", cnt: route.filter(id => getPlaceDay(cid, id, dm) === d).length });
+    tabs.push({ d, label: d + "일차", cnt: route.filter(id => isPlaceInDay(cid, id, dm, d)).length });
   }
   box.style.display = "flex";
   box.innerHTML = tabs.map(t => {
@@ -5523,7 +5565,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
   routeIds.push(np.id);
   {
     const dmAdd = loadDayMap(city.id);
-    dmAdd[np.id] = activeDayFilter >= 1 ? activeDayFilter : 1;
+    addPlaceDay(dmAdd, city.id, np.id, activeDayFilter >= 1 ? activeDayFilter : 1);
     saveDayMap(city.id, dmAdd);
   }
   selectedId = np.id;
