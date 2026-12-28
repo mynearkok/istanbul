@@ -1821,6 +1821,109 @@ function warpRoadToPins(line, legs, pinPts, geoPts) {
     return { x: pt.x + o1x + (o2x - o1x) * t, y: pt.y + o1y + (o2y - o1y) * t };
   });
 }
+// ---- Simple course line for illustrated / finished maps ----
+// Reference style (Shimonoseki detail map): one thick line that follows only
+// the big turns of the road, gently rounded, one arrow per leg. The raw OSRM
+// geometry traces every small bend and looks messy on a hand-drawn map, so
+// each leg is Douglas-Peucker simplified (small wiggles removed, main
+// direction changes kept, never a straight line) and Chaikin-smoothed.
+// Leg endpoints are forced onto the pins. The real (Leaflet) map keeps the
+// exact road geometry; this is only for 그림지도/완성 지도.
+function dpSimplifyLine(pts, tol) {
+  if (!pts || pts.length <= 2) return (pts || []).slice();
+  const keep = new Array(pts.length).fill(false);
+  keep[0] = keep[pts.length - 1] = true;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    if (b <= a + 1) continue;
+    const ax = pts[a].x, ay = pts[a].y;
+    const dx = pts[b].x - ax, dy = pts[b].y - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    let maxD = 0, maxI = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs(dy * pts[i].x - dx * pts[i].y + pts[b].x * ay - pts[b].y * ax) / len;
+      if (d > maxD) { maxD = d; maxI = i; }
+    }
+    if (maxI > 0 && maxD > tol) {
+      keep[maxI] = true;
+      stack.push([a, maxI], [maxI, b]);
+    }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+function chaikinSmoothLine(pts, iterations) {
+  let line = pts;
+  for (let k = 0; k < iterations && line.length > 2; k++) {
+    const out = [line[0]];
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i], b = line[i + 1];
+      out.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+      out.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    out.push(line[line.length - 1]);
+    line = out;
+  }
+  return line;
+}
+// line: [{x,y}...] projected road geometry. legs: OSRM legs (may be null).
+// pinPts: [{x,y}...] one per place (legs.length + 1), or null.
+// Returns { points, mids: [{x,y,ang}], rawCount, simpleCount } where mids has
+// exactly one entry per leg (arrow + segment pill anchor).
+function simplifyCourseLine(line, legs, pinPts) {
+  if (!line || line.length < 2) return { points: line || [], mids: [], rawCount: (line || []).length, simpleCount: (line || []).length };
+  const xs = line.map(p => p.x), ys = line.map(p => p.y);
+  const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) || 1;
+  // Split into legs by OSRM leg-distance fractions (same scheme as warp).
+  let legSlices = [line];
+  if (legs && legs.length && pinPts && pinPts.length === legs.length + 1) {
+    const cum = [0];
+    for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y));
+    const total = cum[cum.length - 1] || 1;
+    const legTotal = legs.reduce((a, l) => a + (l.distance || 0), 0) || total;
+    const bounds = [0];
+    let acc = 0;
+    legs.forEach(l => { acc += l.distance || 0; bounds.push(Math.min(1, acc / legTotal)); });
+    legSlices = legs.map((_, li) => {
+      const from = bounds[li] * total, to = bounds[li + 1] * total;
+      let i0 = 0; while (i0 < cum.length - 1 && cum[i0] < from) i0++;
+      let i1 = i0; while (i1 < cum.length - 1 && cum[i1] < to) i1++;
+      const slice = line.slice(Math.max(0, i0 - (li > 0 ? 1 : 0)), Math.min(line.length, i1 + 1));
+      // Force the leg to start/end exactly on its pins.
+      slice[0] = { x: pinPts[li].x, y: pinPts[li].y };
+      slice[slice.length - 1] = { x: pinPts[li + 1].x, y: pinPts[li + 1].y };
+      return slice;
+    });
+  }
+  const points = [];
+  const mids = [];
+  let simpleCount = 0;
+  legSlices.forEach(slice => {
+    // Tolerance ~1.6% of the route diagonal removes street-level wiggles;
+    // grow it until the leg has only a handful of bends left.
+    let tol = diag * 0.016;
+    let simple = dpSimplifyLine(slice, tol);
+    while (simple.length > 12 && tol < diag * 0.25) {
+      tol *= 1.6;
+      simple = dpSimplifyLine(slice, tol);
+    }
+    simpleCount += simple.length;
+    const smooth = chaikinSmoothLine(simple, 2);
+    // One mid anchor per leg, by arc length, with the local direction.
+    const cum = [0];
+    for (let i = 1; i < smooth.length; i++) cum.push(cum[i - 1] + Math.hypot(smooth[i].x - smooth[i - 1].x, smooth[i].y - smooth[i - 1].y));
+    const half = (cum[cum.length - 1] || 0) / 2;
+    let mi = 1;
+    while (mi < cum.length - 1 && cum[mi] < half) mi++;
+    const ma = smooth[Math.max(0, mi - 1)], mb = smooth[mi];
+    mids.push({
+      x: (ma.x + mb.x) / 2, y: (ma.y + mb.y) / 2,
+      ang: Math.atan2(mb.y - ma.y, mb.x - ma.x)
+    });
+    smooth.forEach((p, i) => { if (i > 0 || !points.length) points.push(p); });
+  });
+  return { points, mids, rawCount: line.length, simpleCount };
+}
 function placeCalloutLines(p, routeIdx) {
   const cat = (typeof MUST_IDS !== "undefined" && MUST_IDS.has(p.id)) ? "강력추천" : (CAT_LABEL[p.cat] || "장소");
   const title = (routeIdx >= 0 ? (routeIdx + 1) + "번 · " : "") + cat + " · " + p.name;
@@ -1914,11 +2017,10 @@ function renderIllustMap() {
         return x.toFixed(2) + " " + y.toFixed(2);
       });
       const style = courseStyleForBrief();
-      const dashAttr = style.dash.length ? ' stroke-dasharray="2.6 1.9"' : "";
-      // Direction arrows crawling along the road shape
+      const dashAttr = style.dash.length ? ' stroke-dasharray="3.2 2.1"' : "";
       let proj = rd.map(t => t.split(" ").map(Number));
+      const pinPts = pts.map(pl => ({ x: pl.x, y: pl.y }));
       if (road.legs && road.legs.length) {
-        const pinPts = pts.map(pl => ({ x: pl.x, y: pl.y }));
         const geoPts = pts.map(pl => ({
           x: minX + ((pl.lng - minLng) / spanLng) * Math.max(4, maxX - minX),
           y: minY + (1 - (pl.lat - minLat) / spanLat) * Math.max(4, maxY - minY)
@@ -1926,26 +2028,30 @@ function renderIllustMap() {
         proj = warpRoadToPins(proj.map(a => ({ x: a[0], y: a[1] })), road.legs, pinPts, geoPts)
           .map(q => [Math.max(1, Math.min(99, q.x)), Math.max(1, Math.min(99, q.y))]);
       }
+      // Simple course: big turns only, gently rounded (reference-map style).
+      const simple = simplifyCourseLine(
+        proj.map(a => ({ x: a[0], y: a[1] })),
+        (road.legs && road.legs.length) ? road.legs : null,
+        (road.legs && road.legs.length) ? pinPts : null
+      );
+      // One direction arrow per leg, at the leg midpoint.
       let arrows = "";
-      [0.25, 0.5, 0.75].forEach(frac => {
-        const i = Math.min(proj.length - 2, Math.max(0, Math.floor(proj.length * frac)));
-        const a = proj[i], b = proj[i + 1];
-        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-        arrows += '<g transform="translate(' + a[0] + ' ' + a[1] + ') rotate(' + ang + ')">'
-          + '<path d="M 1.7 0 L -1.25 -1.15 L -0.65 0 L -1.25 1.15 Z" fill="' + style.color + '" stroke="#fff6e6" stroke-width="0.28"/></g>';
+      simple.mids.forEach(m => {
+        const ang = m.ang * 180 / Math.PI;
+        arrows += '<g transform="translate(' + m.x.toFixed(2) + ' ' + m.y.toFixed(2) + ') rotate(' + ang + ')">'
+          + '<path d="M 1.9 0 L -1.4 -1.3 L -0.7 0 L -1.4 1.3 Z" fill="' + style.color + '" stroke="#fff6e6" stroke-width="0.3"/></g>';
       });
-      const pathD = "M " + proj.map(a => a[0].toFixed(2) + " " + a[1].toFixed(2)).join(" L ");
+      const pathD = "M " + simple.points.map(a => a.x.toFixed(2) + " " + a.y.toFixed(2)).join(" L ");
       svg.innerHTML =
-        '<path d="' + pathD + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />' +
-        '<path d="' + pathD + '" fill="none" stroke="' + style.color + '" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"' + dashAttr + ' />' +
+        '<path d="' + pathD + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round" />' +
+        '<path d="' + pathD + '" fill="none" stroke="' + style.color + '" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"' + dashAttr + ' />' +
         arrows;
-      // Segment pill labels (transport + minutes from OSRM legs)
+      // Segment pill labels (transport + minutes from OSRM legs), one per leg
       if (labelsLayer && road.legs && road.legs.length) {
-        const mids = legMidpoints(proj, road.legs, (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]));
-        labelsLayer.innerHTML = mids.map((m, i) => {
+        labelsLayer.innerHTML = simple.mids.map((m, i) => {
           const txt = segLabelText(style, road.legs[i]);
           if (!txt || !m) return "";
-          return '<span class="seg-pill" style="left:' + m[0] + '%;top:' + m[1] + '%;background:' + style.color + '">' + escapeHtml(txt) + '</span>';
+          return '<span class="seg-pill" style="left:' + m.x + '%;top:' + m.y + '%;background:' + style.color + '">' + escapeHtml(txt) + '</span>';
         }).join("");
       }
     });
@@ -2983,7 +3089,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   }
 
   // === Course line crawling along real road geometry ===
-  let road = null, roadLine = null;
+  let road = null, roadLine = null, courseMids = [];
   try {
     if (hasGeo && places.length >= 2 && geoProject && typeof cachedRoadRoute === "function") {
       road = cachedRoadRoute(places.map(p => [p.lat, p.lng]));
@@ -2996,9 +3102,18 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
           x: Math.max(MAP.x + 8, Math.min(MAP.x + MAP.w - 8, q.x)),
           y: Math.max(MAP.y + 8, Math.min(MAP.y + MAP.h - 8, q.y))
         }));
+        // Simple course line: keep only the big turns of the road, rounded,
+        // endpoints exactly on the pins (Shimonoseki reference style).
+        const simple = simplifyCourseLine(
+          roadLine,
+          (road.legs && road.legs.length) ? road.legs : null,
+          (road.legs && road.legs.length) ? pts : null
+        );
+        roadLine = simple.points;
+        courseMids = simple.mids;
       }
     }
-  } catch (e) { road = null; roadLine = null; }
+  } catch (e) { road = null; roadLine = null; courseMids = []; }
   const segPills = [];
   const traceCourse = () => {
     ctx.beginPath();
@@ -3020,10 +3135,10 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(255,246,230,0.94)";
-    ctx.lineWidth = 17;
+    ctx.lineWidth = 21;
     traceCourse(); ctx.stroke();
     ctx.strokeStyle = style.color;
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 9.5;
     ctx.setLineDash(style.dash);
     traceCourse(); ctx.stroke();
     ctx.setLineDash([]);
@@ -3036,11 +3151,8 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       ctx.fill(); ctx.stroke(); ctx.restore();
     };
     if (roadLine) {
-      [0.22, 0.45, 0.68, 0.88].forEach(frac => {
-        const i = Math.min(roadLine.length - 2, Math.max(0, Math.floor(roadLine.length * frac)));
-        const a = roadLine[i], b = roadLine[i + 1];
-        arrowAt(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x));
-      });
+      // One arrow per leg, at the leg midpoint (reference-map style).
+      courseMids.forEach(m => arrowAt(m.x, m.y, m.ang));
     } else {
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
@@ -3049,9 +3161,8 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     }
     // Segment pill labels collected here, drawn after place labels (below)
     if (roadLine && road && road.legs && road.legs.length) {
-      const mids = legMidpoints(roadLine, road.legs, (a, b) => Math.hypot(b.x - a.x, b.y - a.y));
       ctx.font = '800 21px "Pretendard", sans-serif';
-      mids.forEach((m, i) => {
+      courseMids.forEach((m, i) => {
         const txt = segLabelText(style, road.legs[i]);
         if (!txt || !m) return;
         const tw = ctx.measureText(txt).width + 30, th = 36;
