@@ -713,16 +713,13 @@
         구글맵으로 한 번에 길찾기
       </a>
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
-      <button type="button" id="requestMapBtn" class="request-btn">🗺️ 지도 확인 후 그림지도로 변환하기</button>
+      <button type="button" id="requestMapBtn" class="request-btn">✨ 완성 지도 만들기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
-      <div id="handdrawnPreviewCard" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:2px solid #f0cba8;">
-        <div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">🗺️ 내 손그림 경로 지도 미리보기</div>
-        <canvas id="hdCanvas" width="1080" height="720" style="width:100%;height:auto;border-radius:12px;display:block;border:1px solid #ead8c6;"></canvas>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px;">
-          <button type="button" id="hdSaveBtn" style="padding:10px 6px;border:0;border-radius:11px;background:#d96b4d;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">✨ 완성 저장</button>
-          <button type="button" id="hdEditBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff;color:#3d2c24;font-size:12.5px;font-weight:800;cursor:pointer;">✏️ 수정</button>
-          <button type="button" id="hdAddBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff3e6;color:#c26a2b;font-size:12.5px;font-weight:800;cursor:pointer;">＋ 추가</button>
-        </div>
+      <div id="handdrawnPreviewCard" style="display:none !important;">
+        <canvas id="hdCanvas" width="1080" height="720" style="display:none;"></canvas>
+        <button type="button" id="hdSaveBtn" style="display:none;"></button>
+        <button type="button" id="hdEditBtn" style="display:none;"></button>
+        <button type="button" id="hdAddBtn" style="display:none;"></button>
       </div>
       <div id="savedHdMapsWrap" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:1.5px solid #e6cfa8;"></div>
       <p class="cost-note">구글 지도(접속 언어 자동) + 손그림 지도 6곳 · 일일 무료 한도 내 0원</p>
@@ -2553,10 +2550,22 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     return;
   }
   const brief = loadTripBrief();
-  const previewCard = document.getElementById("handdrawnPreviewCard");
-  previewCard.style.display = "block";
   drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
-  previewCard.scrollIntoView({ behavior: "smooth", block: "center" });
+  const cv = document.getElementById("hdCanvas");
+  if (cv) {
+    try {
+      const dataUrl = cv.toDataURL("image/jpeg", 0.84);
+      const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
+      const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
+      const nid = "hd_" + Date.now();
+      const list = loadSavedHdMaps();
+      list.unshift({ id: nid, title, img: dataUrl });
+      saveSavedHdMaps(list);
+      renderSavedHdMaps();
+      openHdLightbox(dataUrl, title, nid);
+      playMeow();
+    } catch (e) {}
+  }
 
   const briefLine = brief
     ? ("\n이동·출발: " + [brief.transport, brief.startPoint].filter(Boolean).join(" → ")
