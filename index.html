@@ -4697,7 +4697,7 @@ async function openFinishedMapForCurrentRoute() {
   const baseTitle = title + (pair.bgImg ? " · 수채화 완성본" : "");
   const nid = "hd_" + Date.now();
   const list = loadSavedHdMaps();
-  list.unshift({ id: nid, title: baseTitle, img: pair.pictureUrl, cityId: city.id, cityLabel: city.label });
+  list.unshift({ id: nid, title: baseTitle, img: pair.pictureUrl, realImg: pair.realUrl, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: routePlaces.length });
   saveSavedHdMaps(list);
   renderSavedHdMaps();
   openHdLightbox(pair.pictureUrl, baseTitle, nid,
@@ -4727,7 +4727,18 @@ function loadSavedHdMaps() {
   } catch (e) { return []; }
 }
 function saveSavedHdMaps(arr) {
-  try { localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(arr.slice(0, 10))); } catch (e) {}
+  const list = arr.slice(0, 10);
+  try { localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(list)); return; } catch (e) {}
+  // Storage full: keep every picture map, drop only the real-map second
+  // pages of older saves (newest keeps both pages), then retry.
+  try {
+    const slim = list.map((x, i) => i === 0 ? x : Object.assign({}, x, { realImg: null }));
+    localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(slim)); return;
+  } catch (e) {}
+  try {
+    const slim = list.map(x => Object.assign({}, x, { realImg: null }));
+    localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(slim));
+  } catch (e) {}
 }
 let activeLightboxId = null;
 let hdLbDynamic = null; // { cityId, baseTitle, day } while the popup shows the dynamic hybrid watercolor map
@@ -4821,7 +4832,7 @@ async function selectHdLightboxDay(day) {
     setHdLbPage(hdLbPage);
     if (ttl) { ttl.style.transition = "none"; ttl.textContent = hdLbDynamic.baseTitle + suffix; ttl.style.opacity = "1"; }
     if (activeLightboxId) {
-      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, title: hdLbDynamic.baseTitle + suffix }) : x);
+      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, realImg: pair.realUrl, title: hdLbDynamic.baseTitle + suffix }) : x);
       saveSavedHdMaps(list);
       renderSavedHdMaps();
     }
@@ -4953,7 +4964,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
     if (pageNavEl) pageNavEl.style.display = "flex";
     setHdLbPage(hdLbPage);
     if (activeLightboxId) {
-      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: newUrl }) : x);
+      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: newUrl, realImg: pair.realUrl }) : x);
       saveSavedHdMaps(list);
       renderSavedHdMaps();
     }
@@ -4972,15 +4983,43 @@ function savedMapBelongsToCity(item, city) {
   const title = String(item.title || "").trim();
   return title === label || title.startsWith(label + " ") || title.startsWith(label + "·") || title.startsWith(label + "(");
 }
+function savedMapRegionName(item) {
+  const clean = v => String(v || "").replace(/\(손그림\)/g, "").trim();
+  if (item && item.cityLabel) return clean(item.cityLabel);
+  const city = item && item.cityId ? getAllCities()[item.cityId] : null;
+  if (city && city.label) return clean(city.label);
+  // Legacy saves: title looks like "제주 (2026. 12. 28.) · 수채화 완성본"
+  let t = clean(item && item.title);
+  t = t.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s*·\s*수채화 완성본\s*$/, "")
+       .replace(/\s*·\s*\d+일차\s*$/, "").replace(/\s+/g, " ").trim();
+  return t || "여행 지도";
+}
+function savedMapMetaText(item) {
+  const parts = [];
+  let dateText = "";
+  if (item && item.createdAt) {
+    const d = new Date(item.createdAt);
+    if (!isNaN(d)) dateText = d.toLocaleDateString("ko-KR");
+  }
+  if (!dateText) {
+    const m = String((item && item.title) || "").match(/\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\./);
+    if (m) dateText = m[0].replace(/\s+/g, " ");
+  }
+  if (dateText) parts.push(dateText);
+  if (item && item.placeCount) parts.push(item.placeCount + "곳");
+  return parts.join(" · ");
+}
 function renderSavedHdMaps() {
   const wrap = document.getElementById("savedHdMapsWrap");
   if (!wrap) return;
-  const city = getCity();
-  const all = loadSavedHdMaps();
-  // Only the city currently being worked on; other cities' saved maps stay
-  // stored untouched and reappear when that city is selected again.
-  const list = all.filter(item => savedMapBelongsToCity(item, city));
-  const sig = city.id + "|" + list.map(x => x.id + ":" + (x.img ? x.img.length : 0) + ":" + x.title).join(",");
+  // Whole list, every region, newest first — no current-city filter, so it
+  // reads like: 제주 / 대부도 / 오사카 ... (recently made on top).
+  const list = loadSavedHdMaps().slice().sort((a, b) => {
+    const ta = Number(a.createdAt) || Number(String(a.id || "").replace(/\D/g, "")) || 0;
+    const tb = Number(b.createdAt) || Number(String(b.id || "").replace(/\D/g, "")) || 0;
+    return tb - ta;
+  });
+  const sig = list.map(x => x.id + ":" + (x.img ? x.img.length : 0) + ":" + (x.realImg ? x.realImg.length : 0) + ":" + x.title).join(",");
   if (wrap.dataset.sig === sig) return;
   wrap.dataset.sig = sig;
   if (!list.length) {
@@ -4988,22 +5027,24 @@ function renderSavedHdMaps() {
     wrap.innerHTML = "";
     return;
   }
-  const cityLabel = String(city.label || "").replace(/\(손그림\)/, "");
   wrap.style.display = "block";
-  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 ' + escapeHtml(cityLabel) + ' 저장한 그림지도 (' + list.length + '장) · 눌러서 크게 보기! · 지울 땐 빨간 삭제 버튼</div>'
-    + list.map(item =>
-      '<div style="margin-bottom:10px;padding:8px;border-radius:12px;background:#fff;border:1px solid #ead8c6;">'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">'
-      + '<span style="font-size:14px;font-weight:800;color:#5a4335;min-width:0;">' + escapeHtml(item.title) + '</span>'
-      + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 삭제" style="flex:0 0 auto;min-width:96px;min-height:48px;padding:10px 16px;border:2px solid #d64545;border-radius:12px;background:#fff1f1;color:#c62828;font-weight:900;font-size:16px;cursor:pointer;touch-action:manipulation;">🗑 삭제</button>'
-      + '</div>'
-      + '<img data-open-hdmap="' + escapeHtml(item.id) + '" src="' + item.img + '" alt="' + escapeHtml(item.title) + '" style="width:100%;height:auto;border-radius:9px;display:block;border:1px solid #f0e3d4;cursor:pointer;">'
-      + '</div>'
-    ).join("");
-  wrap.querySelectorAll("[data-open-hdmap]").forEach(imgEl => {
-    imgEl.addEventListener("click", () => {
-      const found = loadSavedHdMaps().find(x => x.id === imgEl.dataset.openHdmap);
-      if (found) openHdLightbox(found.img, found.title, found.id);
+  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 만든 지도 (' + list.length + '장) · 이름 누르면 지도 크게 보기!</div>'
+    + list.map(item => {
+      const name = savedMapRegionName(item);
+      const meta = savedMapMetaText(item);
+      return '<div style="display:flex;align-items:stretch;gap:8px;margin-bottom:8px;">'
+        + '<button type="button" data-open-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(name) + ' 지도 크게 보기" style="flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:10px 14px;border:1.5px solid #ead8c6;border-radius:12px;background:#fff;color:#3d2c24;font-family:inherit;text-align:left;cursor:pointer;touch-action:manipulation;">'
+        + '<span style="min-width:0;"><span style="display:block;font-size:18px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📍 ' + escapeHtml(name) + '</span>'
+        + (meta ? '<span style="display:block;margin-top:2px;font-size:12px;font-weight:700;color:#8a6f5c;">' + escapeHtml(meta) + '</span>' : '')
+        + '</span><span style="flex:0 0 auto;font-size:20px;font-weight:900;color:#d96b4d;">›</span></button>'
+        + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.title) + ' 삭제" style="flex:0 0 auto;min-width:64px;padding:8px 10px;border:1.5px solid #d64545;border-radius:12px;background:#fff1f1;color:#c62828;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;touch-action:manipulation;">🗑 삭제</button>'
+        + '</div>';
+    }).join("");
+  wrap.querySelectorAll("[data-open-hdmap]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const found = loadSavedHdMaps().find(x => x.id === btn.dataset.openHdmap);
+      // Picture map first, real map as second page when it was saved.
+      if (found) openHdLightbox(found.img, found.title, found.id, null, found.realImg || null);
     });
   });
   wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
@@ -5041,7 +5082,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
     const nid = "hd_" + Date.now();
     const list = loadSavedHdMaps();
-    list.unshift({ id: nid, title, img: dataUrl, cityId: city.id, cityLabel: city.label });
+    list.unshift({ id: nid, title, img: dataUrl, realImg: pair ? pair.realUrl : null, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: places.length });
     saveSavedHdMaps(list);
     renderSavedHdMaps();
     openHdLightbox(dataUrl, title, nid, places.length ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null, pair ? pair.realUrl : null);
