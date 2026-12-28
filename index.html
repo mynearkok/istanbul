@@ -4,7 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<meta name="theme-color" content="#faf6ef">
+<meta name="theme-color" content="#d96b4d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MyNear콕">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./assets/icon-192.png">
 <title>MyNear콕 — 내 여행 지도</title>
 <meta name="description" content="이스탄불·서울·제주·오사카·신주쿠 손그림 지도와 전 세계 실제 지도(OpenStreetMap)에서 나만의 여행 경로를 만들고 공유하는 MyNear콕">
 <meta property="og:title" content="MyNear콕 — 내 여행 지도">
@@ -6463,6 +6469,15 @@ if (location.hash && location.hash.includes("r=")) {
 }
 
 renderAll();
+</script>
+<script>
+(function () {
+  if (!("serviceWorker" in navigator)) return;
+  if (location.protocol !== "https:" && location.hostname !== "localhost") return;
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+})();
 </script>
 </body>
 </html>
