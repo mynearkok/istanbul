@@ -5306,8 +5306,13 @@ function renderSavedHdMaps() {
   wrap.querySelectorAll("[data-open-hdmap]").forEach(btn => {
     btn.addEventListener("click", () => {
       const found = loadSavedHdMaps().find(x => x.id === btn.dataset.openHdmap);
-      // Picture map first, real map as second page when it was saved.
-      if (found) openHdLightbox(found.img, found.title, found.id, null, found.realImg || null);
+      if (!found) return;
+      const dyn = found.cityId ? { cityId: found.cityId, baseTitle: savedMapRegionName(found), day: 0 } : null;
+      openHdLightbox(found.img, found.title, found.id, dyn, found.realImg || null);
+      if (dyn) {
+        const firstTab = document.querySelector("#hdLbDayTabs button");
+        if (firstTab) setTimeout(() => { firstTab.click(); }, 40);
+      }
     });
   });
   wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
