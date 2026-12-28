@@ -5468,12 +5468,35 @@ function renderSavedHdMaps() {
       const allMaps = loadSavedHdMaps();
       const target = allMaps.find(x => x.id === btn.dataset.delHdmap);
       if (!target) { renderSavedHdMaps(); return; }
-      // Confirm once, naming the exact map, so only the intended one goes.
-      if (!window.confirm("'" + target.title + "'\n이 저장 지도만 지울까?")) return;
+      if (!window.confirm("'" + target.title + "'\n이 저장 지도와 경로를 함께 초기화할까?")) return;
       const next = allMaps.filter(x => x.id !== target.id);
       saveSavedHdMaps(next);
+      // Reset that city's route & day assignments too
+      const allMapCities = Object.assign({}, BUILTIN_CITIES, userCities);
+      let targetId = (target.cityId && allMapCities[target.cityId]) ? target.cityId : null;
+      if (!targetId) {
+        const wantName = String(savedMapRegionName(target) || target.cityLabel || "").replace(/\s+/g, "").toLowerCase();
+        if (wantName) {
+          targetId = Object.keys(allMapCities).find(k => {
+            const c = allMapCities[k];
+            const lbl = String((c && c.label) || k).replace(/\s+/g, "").toLowerCase();
+            return lbl === wantName || lbl.includes(wantName) || wantName.includes(lbl);
+          }) || null;
+        }
+      }
+      if (targetId) {
+        saveRoute(targetId, []);
+        saveDayMap(targetId, {});
+        if (currentCityId === targetId) {
+          routeIds = [];
+          activeDayFilter = 1;
+          selectedId = null;
+          focusSingleId = null;
+        }
+      }
       wrap.dataset.sig = "";
       renderSavedHdMaps();
+      renderAll();
     });
   });
 }
