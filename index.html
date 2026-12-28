@@ -710,6 +710,15 @@
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
       <button type="button" id="requestMapBtn" class="request-btn">손그림 지도 제작 요청하기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
+      <div id="handdrawnPreviewCard" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:2px solid #f0cba8;">
+        <div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">🗺️ 내 손그림 경로 지도 미리보기</div>
+        <canvas id="hdCanvas" width="1080" height="720" style="width:100%;height:auto;border-radius:12px;display:block;border:1px solid #ead8c6;"></canvas>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px;">
+          <button type="button" id="hdSaveBtn" style="padding:10px 6px;border:0;border-radius:11px;background:#d96b4d;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">💾 저장</button>
+          <button type="button" id="hdEditBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff;color:#3d2c24;font-size:12.5px;font-weight:800;cursor:pointer;">✏️ 수정</button>
+          <button type="button" id="hdAddBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff3e6;color:#c26a2b;font-size:12.5px;font-weight:800;cursor:pointer;">＋ 추가</button>
+        </div>
+      </div>
       <p class="cost-note">구글 지도(접속 언어 자동) + 손그림 지도 6곳 · 일일 무료 한도 내 0원</p>
     </aside>
   </div>
@@ -2048,18 +2057,140 @@ document.getElementById("reloadNearbyBtn").addEventListener("click", () => {
   }
 });
 
+function drawInstantHanddrawnMap(city, places, brief) {
+  const cv = document.getElementById("hdCanvas");
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  // Warm cream paper background
+  ctx.fillStyle = "#fcf6ec";
+  ctx.fillRect(0, 0, W, H);
+  // Subtle watercolor coastal / park blobs
+  ctx.fillStyle = "#dff1f7";
+  ctx.beginPath(); ctx.ellipse(W * 0.86, H * 0.78, 220, 145, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(W * 0.14, H * 0.85, 190, 110, 0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#e4f0dc";
+  ctx.beginPath(); ctx.ellipse(W * 0.18, H * 0.25, 160, 100, -0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.22, 140, 85, 0.2, 0, Math.PI * 2); ctx.fill();
+  // Soft border frame
+  ctx.strokeStyle = "#e6cfa8";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(18, 18, W - 36, H - 36);
+  // Header banner
+  ctx.fillStyle = "#3d2c24";
+  ctx.font = "800 38px sans-serif";
+  ctx.fillText("🐾 MyNear콕 · " + city.label + " 손그림 경로 지도", 52, 76);
+  const subParts = [];
+  if (brief && brief.transport) subParts.push(brief.transport);
+  if (brief && brief.startPoint) subParts.push("출발:" + brief.startPoint);
+  if (brief && brief.days) subParts.push(brief.days);
+  if (brief && brief.who) subParts.push(brief.who);
+  ctx.fillStyle = "#8a6a55";
+  ctx.font = "600 20px sans-serif";
+  ctx.fillText(subParts.length ? subParts.join(" · ") : ("총 " + places.length + "곳 나만의 여행 동선"), 52, 108);
+
+  // Project lat/lng into canvas box with comfortable padding
+  const padL = 110, padR = 110, padT = 165, padB = 110;
+  const hasGeo = places.every(p => typeof p.lat === "number" && typeof p.lng === "number");
+  let pts = [];
+  if (hasGeo && places.length >= 2) {
+    const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+    const spanLat = Math.max(0.002, maxLat - minLat);
+    const spanLng = Math.max(0.002, maxLng - minLng);
+    pts = places.map(p => ({
+      p,
+      x: padL + ((p.lng - minLng) / spanLng) * (W - padL - padR),
+      y: padT + (1 - (p.lat - minLat) / spanLat) * (H - padT - padB)
+    }));
+  } else {
+    pts = places.map((p, i) => ({
+      p,
+      x: padL + (places.length === 1 ? (W - padL - padR) / 2 : (i / (places.length - 1)) * (W - padL - padR)),
+      y: H * 0.52 + (i % 2 === 0 ? -55 : 55)
+    }));
+  }
+
+  // Hand-drawn dashed route path + arrows
+  if (pts.length >= 2) {
+    ctx.save();
+    ctx.strokeStyle = "#d96b4d";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.stroke();
+    ctx.restore();
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      ctx.save();
+      ctx.translate(mx, my); ctx.rotate(ang);
+      ctx.fillStyle = "#c24f32";
+      ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-10, -9); ctx.lineTo(-6, 0); ctx.lineTo(-10, 9); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Numbered cute pins + pill labels
+  pts.forEach((pt, idx) => {
+    const color = CAT_COLOR[pt.p.cat] || "#d96b4d";
+    // Drop shadow
+    ctx.fillStyle = "rgba(61,44,36,0.16)";
+    ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 24, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // Circle pin
+    ctx.fillStyle = idx === 0 ? "#2f6f68" : color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 22px sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
+    // Label pill
+    const label = (idx === 0 ? "출발 · " : "") + (pt.p.name.length > 14 ? pt.p.name.slice(0, 14) + "…" : pt.p.name);
+    ctx.font = "800 18px sans-serif";
+    const tw = ctx.measureText(label).width + 24;
+    const lx = Math.max(30, Math.min(W - 30 - tw, pt.x - tw / 2));
+    const ly = pt.y + (idx % 2 === 0 ? -62 : 34);
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#e6cfa8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(lx, ly, tw, 32, 12);
+    else ctx.rect(lx, ly, tw, 32);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#3d2c24";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(label, lx + 12, ly + 17);
+  });
+
+  // Footer summary
+  ctx.fillStyle = "#a0826b";
+  ctx.font = "600 16px sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("MyNear콕 · 내 여행 지도 (실제 위치 비율 기반)", W - 46, H - 36);
+  ctx.textAlign = "left";
+}
+
 document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const city = getCity();
-  const names = routeIds.map((id, i) => {
-    const p = getPlace(id);
-    return p ? ((i + 1) + ". " + p.name) : "";
-  }).filter(Boolean);
+  const routePlaces = routeIds.map(id => getPlace(id)).filter(Boolean);
+  const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
   const msg = document.getElementById("shareMsg");
-  if (!names.length) {
+  if (!routePlaces.length) {
     msg.textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
     return;
   }
   const brief = loadTripBrief();
+  const previewCard = document.getElementById("handdrawnPreviewCard");
+  previewCard.style.display = "block";
+  drawInstantHanddrawnMap(city, routePlaces, brief);
+  previewCard.scrollIntoView({ behavior: "smooth", block: "center" });
+
   const briefLine = brief
     ? ("\n이동·출발: " + [brief.transport, brief.startPoint].filter(Boolean).join(" → ")
       + "\n기간·동행: " + [brief.days, brief.who].filter(Boolean).join(" · ")
@@ -2068,10 +2199,28 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
-    msg.textContent = "제작 요청 문구 복사 완료! (" + names.length + "곳) 붙여 넣어 보내면 손그림 지도 만들어 드려요!";
+    msg.textContent = "아래에 손그림 경로 지도 바로 띄웠어! (요청 문구도 복사 완료)";
   } catch (e) {
-    msg.textContent = "요청 정리 완료 (" + names.length + "곳): " + names.join(" → ");
+    msg.textContent = "아래에 손그림 경로 지도 바로 띄웠어!";
   }
+});
+document.getElementById("hdSaveBtn").addEventListener("click", () => {
+  const cv = document.getElementById("hdCanvas");
+  if (!cv) return;
+  const a = document.createElement("a");
+  a.download = "mynearkok-" + (getCity().label || "map") + ".png";
+  a.href = cv.toDataURL("image/png");
+  a.click();
+});
+document.getElementById("hdEditBtn").addEventListener("click", () => {
+  setPage("map");
+});
+document.getElementById("hdAddBtn").addEventListener("click", () => {
+  setPage("map");
+  setTimeout(() => {
+    const inp = document.getElementById("customName");
+    if (inp) { inp.scrollIntoView({ behavior: "smooth", block: "center" }); inp.focus(); }
+  }, 160);
 });
 
 // Create any new city map -> auto-switches to built-in hand-drawn if matched, otherwise live OSM!
