@@ -1038,6 +1038,8 @@ let routeIds = [];
 
 // Lazy Leaflet map (for non-illustrated cities)
 let leafletMap = null, markerLayer = null, routeLayer = null, pickTempMarker = null;
+let userAdjustedMap = false; // user dragged/zoomed: don't force-refit the course
+let lastProgrammaticFitAt = 0;
 function clearPickTempMarker() {
   if (pickTempMarker && leafletMap) {
     try { leafletMap.removeLayer(pickTempMarker); } catch (e) {}
@@ -1086,7 +1088,7 @@ function ensureLeaflet() {
     }
     return false;
   }
-  leafletMap = L.map("realMap", { zoomControl: true }).setView([35.1796, 129.0756], 12);
+  leafletMap = L.map("realMap", { zoomControl: true, zoomSnap: 0.25 }).setView([35.1796, 129.0756], 12);
   L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=" + encodeURIComponent(USER_LANG) + "&x={x}&y={y}&z={z}", {
     subdomains: ["0", "1", "2", "3"],
     maxZoom: 20,
@@ -1098,6 +1100,11 @@ function ensureLeaflet() {
   leafletMap.on("click", (e) => {
     if (!isPicking || getCity().mode !== "osm") return;
     setPickedOsmPos(e.latlng.lat, e.latlng.lng);
+  });
+  leafletMap.on("dragstart", () => { userAdjustedMap = true; });
+  leafletMap.on("zoomstart", () => {
+    // Ignore zooms caused by our own fitBounds; a later zoom is the user's.
+    if (Date.now() - lastProgrammaticFitAt > 600) userAdjustedMap = true;
   });
   leafletMap.on("zoomend", () => {
     if (getCity().mode !== "osm") return;
@@ -1290,6 +1297,7 @@ function finishPickUI() {
 }
 
 function syncCityState() {
+  userAdjustedMap = false;
   const city = getCity();
   customPlaces = loadCustomPlaces(city.id);
   autoPlaces = loadAutoPlaces(city.id);
@@ -1648,11 +1656,25 @@ function renderPresets() {
 // ---- Real road route (OSRM / OpenStreetMap road geometry, not straight lines) ----
 const roadRouteCache = new Map();
 let roadRouteSeq = 0;
-function roadProfileForBrief() {
+// brief.transport is how the traveller ARRIVES ("무얼 타고 가?": 자차·렌트 /
+// 대중교통 / 비행기 / 배·페리 / 기차·KTX), not how they move between places
+// inside the city. Local segment mode is derived separately so an arrival by
+// ferry/flight/train never labels a city segment "배 N분" etc.
+function localCourseMode(brief) {
   let t = "";
-  try { const b = loadTripBrief(); t = (b && b.transport) || ""; } catch (e) {}
-  // Car/bus/taxi follow car roads; everything else follows walking paths.
-  return /자차|렌트|자동차|택시|버스|드라이브/.test(t) ? "routed-car" : "routed-foot";
+  try { t = (brief && brief.transport) || ((loadTripBrief() || {}).transport) || ""; } catch (e) {}
+  if (/버스|대중교통/.test(t)) return { key: "bus", label: "버스", profile: "routed-car", arrivalOnly: false };
+  if (/자차|렌트|자동차|택시|드라이브/.test(t)) return { key: "car", label: /택시/.test(t) ? "택시" : "차", profile: "routed-car", arrivalOnly: false };
+  if (/도보|걸어|걷기/.test(t)) return { key: "walk", label: "도보", profile: "routed-foot", arrivalOnly: false };
+  if (/배|페리|연락선|비행기|항공|기차|KTX|열차/.test(t)) {
+    // Arrival only: no local mode was chosen, so segment times are car-based
+    // (OSRM driving) and must be labelled as such, never as ferry/flight/train.
+    return { key: "car", label: "차", profile: "routed-car", arrivalOnly: true };
+  }
+  return { key: "walk", label: "도보", profile: "routed-foot", arrivalOnly: false };
+}
+function roadProfileForBrief() {
+  return localCourseMode().profile;
 }
 function roadRouteKey(pts, profile) {
   return profile + "|" + pts.map(pt => pt[0].toFixed(5) + "," + pt[1].toFixed(5)).join(";");
@@ -1746,13 +1768,9 @@ function drawRoadArrowsOnLeaflet(points, color) {
 
 // ---- Course style by transport (reference maps: green solid=walk, blue dashed=bus) ----
 function courseStyleForBrief(brief) {
-  let t = "";
-  try { t = (brief && brief.transport) || ((loadTripBrief() || {}).transport) || ""; } catch (e) {}
-  if (/버스|대중교통/.test(t)) return { key: "bus", label: "버스", color: "#2563eb", dash: [16, 11], legend: "파란 점선: 버스" };
-  if (/자차|렌트|자동차|택시|드라이브/.test(t)) return { key: "car", label: /택시/.test(t) ? "택시" : "차", color: "#e07b24", dash: [], legend: "주황 실선: " + (/택시/.test(t) ? "택시" : "차") };
-  if (/기차|KTX|전철|지하철/.test(t)) return { key: "train", label: "기차", color: "#7c5cbf", dash: [16, 11], legend: "보라 점선: 기차" };
-  if (/배|페리|연락선/.test(t)) return { key: "ferry", label: "배", color: "#7c5cbf", dash: [16, 11], legend: "보라 점선: 배" };
-  if (/비행기|항공/.test(t)) return { key: "flight", label: "비행기", color: "#2f7c8e", dash: [16, 11], legend: "청록 점선: 비행기" };
+  const mode = localCourseMode(brief);
+  if (mode.key === "bus") return { key: "bus", label: "버스", color: "#2563eb", dash: [16, 11], legend: "파란 점선: 버스" };
+  if (mode.key === "car") return { key: "car", label: mode.label, color: "#e07b24", dash: [], legend: "주황 실선: " + mode.label };
   return { key: "walk", label: "도보", color: "#2e9e5b", dash: [], legend: "초록 실선: 도보" };
 }
 function fmtMins(sec) {
@@ -2005,7 +2023,16 @@ function renderOsmMap(skipFit) {
   if (pts.length >= 2) {
     // Faint dashed guide only while the real road geometry loads.
     L.polyline(pts, { color: "rgba(31,41,55,0.35)", weight: 3, dashArray: "4 8" }).addTo(routeLayer);
-    if (!skipFit) leafletMap.fitBounds(L.latLngBounds(pts), { padding: [44, 44], maxZoom: 15 });
+    // Generous asymmetric padding: pin icons and segment pills extend well
+    // beyond their anchor points and were clipping at the map edge.
+    const fitCourse = (points) => {
+      if (skipFit || !leafletMap) return;
+      lastProgrammaticFitAt = Date.now();
+      const b = L.latLngBounds(points);
+      pts.forEach(pt => b.extend(pt));
+      leafletMap.fitBounds(b, { paddingTopLeft: [68, 60], paddingBottomRight: [60, 52], maxZoom: 15 });
+    };
+    fitCourse(pts);
     const seq = ++roadRouteSeq;
     const routeKeyAtStart = routeIds.join(",");
     fetchRoadRoute(pts).then(road => {
@@ -2027,7 +2054,7 @@ function renderOsmMap(skipFit) {
           }).addTo(routeLayer);
         });
       }
-      if (!skipFit) leafletMap.fitBounds(L.latLngBounds(road.points), { padding: [44, 44], maxZoom: 15 });
+      fitCourse(road.points);
     });
   }
 
@@ -2659,6 +2686,7 @@ function renderAll(keepMapView) {
   if (getCity().mode === "osm") renderOsmMap(Boolean(keepMapView));
   else renderIllustMap();
   renderMapQuickRouteBar();
+  renderSavedHdMaps();
   renderRouteTray();
   renderDetail();
   renderDirectory();
@@ -2854,7 +2882,9 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   ctx.font = '40px "Jua", "Pretendard", sans-serif';
   ctx.fillText(fit(String(city.label).replace(/\(손그림\)/, "") + (tripDays ? " " + tripDays : "") + " 손그림 여행 지도" + dayLabel, W - 140), 52, 72);
   const subParts = [style.legend];
-  if (brief && brief.transport && brief.transport !== style.label) subParts.push(brief.transport);
+  if (brief && brief.transport && brief.transport !== style.label) {
+    subParts.push(localCourseMode(brief).arrivalOnly ? ("도착: " + brief.transport) : brief.transport);
+  }
   if (brief && brief.startPoint) subParts.push("출발: " + brief.startPoint);
   if (brief && brief.who) subParts.push(brief.who);
   subParts.push("총 " + places.length + "곳");
@@ -3148,7 +3178,11 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   }
   const foodShops = byCat(["market"]).concat(byCat(["near"]));
   const checks = [];
-  if (brief && brief.transport) checks.push("이동: " + brief.transport + (brief.startPoint ? " · 출발 " + brief.startPoint : ""));
+  if (brief && brief.transport) {
+    checks.push(localCourseMode(brief).arrivalOnly
+      ? ("도착: " + brief.transport + " · 현지 구간: " + style.label + " 기준")
+      : ("이동: " + brief.transport + (brief.startPoint ? " · 출발 " + brief.startPoint : "")));
+  }
   if (brief && brief.days) checks.push("일정: " + brief.days + (brief.who ? " · " + brief.who : ""));
   if (road && road.distance) checks.push("코스 거리 약 " + (road.distance / 1000).toFixed(1) + "km" + (road.duration ? " · " + style.label + " " + fmtMins(road.duration) : ""));
   checks.push("번호 순서대로 이동 · 총 " + places.length + "곳");
@@ -3204,7 +3238,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
         const dataUrl = cv.toDataURL("image/jpeg", 0.82);
         const nid = "hd_" + Date.now();
         const list = loadSavedHdMaps();
-        list.unshift({ id: nid, title: title + " · 수채화 완성본", img: dataUrl });
+        list.unshift({ id: nid, title: title + " · 수채화 완성본", img: dataUrl, cityId: city.id, cityLabel: city.label });
         saveSavedHdMaps(list);
         renderSavedHdMaps();
         openHdLightbox(dataUrl, title + " · 수채화 완성본", nid, { cityId: city.id, baseTitle: title + " · 수채화 완성본", day: activeDayFilter });
@@ -3221,7 +3255,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
         const dataUrl = cv.toDataURL("image/jpeg", 0.84);
         const nid = "hd_" + Date.now();
         const list = loadSavedHdMaps();
-        list.unshift({ id: nid, title, img: dataUrl });
+        list.unshift({ id: nid, title, img: dataUrl, cityId: city.id, cityLabel: city.label });
         saveSavedHdMaps(list);
         renderSavedHdMaps();
         openHdLightbox(dataUrl, title, nid);
@@ -3428,17 +3462,35 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
   });
 })();
 
+function savedMapBelongsToCity(item, city) {
+  if (!item || !city) return false;
+  if (item.cityId) return item.cityId === city.id;
+  const label = String(city.label || "").replace(/\(손그림\)/, "").trim();
+  if (!label) return false;
+  if (item.cityLabel) return String(item.cityLabel).replace(/\(손그림\)/, "").trim() === label;
+  // Legacy saves have no city info: titles start with the city label.
+  const title = String(item.title || "").trim();
+  return title === label || title.startsWith(label + " ") || title.startsWith(label + "·") || title.startsWith(label + "(");
+}
 function renderSavedHdMaps() {
   const wrap = document.getElementById("savedHdMapsWrap");
   if (!wrap) return;
-  const list = loadSavedHdMaps();
+  const city = getCity();
+  const all = loadSavedHdMaps();
+  // Only the city currently being worked on; other cities' saved maps stay
+  // stored untouched and reappear when that city is selected again.
+  const list = all.filter(item => savedMapBelongsToCity(item, city));
+  const sig = city.id + "|" + list.map(x => x.id + ":" + (x.img ? x.img.length : 0) + ":" + x.title).join(",");
+  if (wrap.dataset.sig === sig) return;
+  wrap.dataset.sig = sig;
   if (!list.length) {
     wrap.style.display = "none";
     wrap.innerHTML = "";
     return;
   }
+  const cityLabel = String(city.label || "").replace(/\(손그림\)/, "");
   wrap.style.display = "block";
-  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 앱에 저장한 그림지도 (' + list.length + '장) · 눌러서 크게 보기!</div>'
+  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 ' + escapeHtml(cityLabel) + ' 저장한 그림지도 (' + list.length + '장) · 눌러서 크게 보기!</div>'
     + list.map(item =>
       '<div style="margin-bottom:10px;padding:8px;border-radius:12px;background:#fff;border:1px solid #ead8c6;">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">'
@@ -3486,7 +3538,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
     const nid = "hd_" + Date.now();
     const list = loadSavedHdMaps();
-    list.unshift({ id: nid, title, img: dataUrl });
+    list.unshift({ id: nid, title, img: dataUrl, cityId: city.id, cityLabel: city.label });
     saveSavedHdMaps(list);
     renderSavedHdMaps();
     openHdLightbox(dataUrl, title, nid, (bgImg && places.length) ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null);
@@ -4213,7 +4265,7 @@ function setPage(page) {
   if (page === "map") {
     setTimeout(() => {
       if (leafletMap) leafletMap.invalidateSize();
-      if (getCity().mode === "osm") renderOsmMap(true);
+      if (getCity().mode === "osm") renderOsmMap(userAdjustedMap);
     }, 90);
   }
 }
