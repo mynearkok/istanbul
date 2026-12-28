@@ -179,22 +179,23 @@
      factor (--iz, set from JS): on screen they stay the same size. */
   .pin {
     position: absolute; transform: translate(-50%, -62%);
-    width: calc(37px / var(--iz, 1)); height: calc(37px / var(--iz, 1)); padding: 0; border: none; background: transparent;
+    width: calc(27px / var(--iz, 1)); height: calc(27px / var(--iz, 1)); padding: 0; border: none; background: transparent;
     cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     transition: transform 0.14s ease;
     filter: drop-shadow(0 2px 4px rgba(45, 34, 24, 0.3));
   }
+  .pin:not(.nearby-illust)::after { content: ""; position: absolute; inset: calc(-10px / var(--iz, 1)); }
   .pin img, .kok-pin img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
   .pin-badge {
     position: absolute; right: calc(-3px / var(--iz, 1)); bottom: calc(-2px / var(--iz, 1));
-    min-width: calc(15px / var(--iz, 1)); height: calc(15px / var(--iz, 1)); padding: 0 calc(3px / var(--iz, 1));
+    min-width: calc(12px / var(--iz, 1)); height: calc(12px / var(--iz, 1)); padding: 0 calc(2px / var(--iz, 1));
     border-radius: 999px; border: calc(1.5px / var(--iz, 1)) solid #fffdf9;
     color: #fffdf9; font-family: "Pretendard", sans-serif;
-    font-size: calc(8.5px / var(--iz, 1)); font-weight: 900; line-height: calc(12px / var(--iz, 1));
+    font-size: calc(7.5px / var(--iz, 1)); font-weight: 900; line-height: calc(9.5px / var(--iz, 1));
     text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.28);
   }
-  .pin.in-route { width: calc(45px / var(--iz, 1)); height: calc(45px / var(--iz, 1)); z-index: 20; }
-  .pin.in-route .pin-badge { border-color: #ffd166; min-width: calc(20px / var(--iz, 1)); height: calc(20px / var(--iz, 1)); font-size: calc(11px / var(--iz, 1)); line-height: calc(17px / var(--iz, 1)); }
+  .pin.in-route { width: calc(32px / var(--iz, 1)); height: calc(32px / var(--iz, 1)); z-index: 20; }
+  .pin.in-route .pin-badge { border-color: #ffd166; min-width: calc(15px / var(--iz, 1)); height: calc(15px / var(--iz, 1)); font-size: calc(9px / var(--iz, 1)); line-height: calc(12.5px / var(--iz, 1)); }
   .pin.selected {
     transform: translate(-50%, -62%) scale(1.22); z-index: 30;
     filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48));
@@ -231,13 +232,13 @@
   #routeLabelsLayer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
   .seg-pill {
     position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
-    color: #fffdf9; font-size: calc(12.5px / var(--iz, 1)); font-weight: 900; line-height: 1;
-    padding: calc(6px / var(--iz, 1)) calc(11px / var(--iz, 1)); border-radius: 999px; border: calc(1.5px / var(--iz, 1)) solid rgba(255,253,249,0.95);
+    color: #fffdf9; font-size: calc(10.5px / var(--iz, 1)); font-weight: 900; line-height: 1;
+    padding: calc(3px / var(--iz, 1)) calc(6px / var(--iz, 1)); border-radius: 999px; border: calc(1.5px / var(--iz, 1)) solid rgba(255,253,249,0.95);
     box-shadow: 0 2px 7px rgba(61,44,36,0.3);
   }
   .seg-pill-leaflet {
-    white-space: nowrap; color: #fffdf9; font-size: 10.5px; font-weight: 900; line-height: 1;
-    padding: 4px 8px; border-radius: 999px; border: 1.5px solid rgba(255,253,249,0.95);
+    white-space: nowrap; color: #fffdf9; font-size: 9.5px; font-weight: 900; line-height: 1;
+    padding: 3px 7px; border-radius: 999px; border: 1.5px solid rgba(255,253,249,0.95);
     box-shadow: 0 2px 7px rgba(61,44,36,0.3); transform: translate(-50%, -50%); width: max-content;
   }
 
@@ -247,13 +248,13 @@
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
-    position: relative; width: 32px; height: 32px;
+    position: relative; width: 24px; height: 24px; margin: 8px auto 0;
     display: flex; align-items: center; justify-content: center;
     filter: drop-shadow(0 2px 4px rgba(45, 34, 24, 0.3));
     transition: transform 0.14s ease;
   }
-  .kok-pin.in-route { width: 38px; height: 38px; }
-  .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 17px; height: 17px; font-size: 9.5px; line-height: 14px; }
+  .kok-pin.in-route { width: 28px; height: 28px; }
+  .kok-pin.in-route .pin-badge { border-color: #ffd166; min-width: 13px; height: 13px; font-size: 8px; line-height: 11px; }
   .kok-pin.selected { transform: scale(1.18); filter: drop-shadow(0 4px 10px rgba(45, 34, 24, 0.48)); }
   .kok-pin.selected .pin-badge { border-color: #2c2620; }
   .kok-pin.pin-compact .pin-badge { min-width: 11px; height: 11px; padding: 0 2px; font-size: 7px; line-height: 9px; border-width: 1px; right: -2px; bottom: -1px; }
@@ -466,32 +467,33 @@
   .nearby-toggle-chip.off { border-color: #b9a893; color: #8a7a68; background: rgba(255,253,249,0.85); }
   .nearby-pin {
     position: relative; display: flex; align-items: center; gap: 3px;
-    transform: translate(-9px, -50%); cursor: pointer; width: max-content;
+    transform: translate(-7px, -50%); cursor: pointer; width: max-content;
   }
+  .nearby-pin::after { content: ""; position: absolute; inset: -9px -6px; }
   .nearby-pin .nb-dot {
-    flex: 0 0 auto; width: calc(18px / var(--iz, 1)); height: calc(18px / var(--iz, 1)); border-radius: 999px;
+    flex: 0 0 auto; width: calc(13px / var(--iz, 1)); height: calc(13px / var(--iz, 1)); border-radius: 999px;
     border: calc(2px / var(--iz, 1)) solid #fffdf9; box-shadow: 0 2px 5px rgba(45,34,24,0.35);
     display: flex; align-items: center; justify-content: center;
-    color: #fffdf9; font-size: calc(10px / var(--iz, 1)); font-weight: 900; line-height: 1;
+    color: #fffdf9; font-size: calc(8px / var(--iz, 1)); font-weight: 900; line-height: 1;
   }
   .nearby-pin .nb-name {
-    max-width: calc(118px / var(--iz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: calc(96px / var(--iz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     background: rgba(255,252,246,0.94); border: 1px solid rgba(88,129,100,0.55);
-    color: #3d2c24; font-size: calc(12px / var(--iz, 1)); font-weight: 800; line-height: 1;
+    color: #3d2c24; font-size: calc(10.5px / var(--iz, 1)); font-weight: 800; line-height: 1;
     padding: calc(4px / var(--iz, 1)) calc(8px / var(--iz, 1)); border-radius: 999px; pointer-events: none;
     box-shadow: 0 1px 4px rgba(45,34,24,0.2);
   }
   .nearby-pin.nb-nolabel .nb-name { display: none; }
-  .nearby-pin.selected .nb-dot { width: 18px; height: 18px; border-color: #2c2620; font-size: 10px; }
-  .nearby-pin.selected .nb-name { display: block; border-color: #2c2620; font-size: 11px; }
+  .nearby-pin.selected .nb-dot { width: 15px; height: 15px; border-color: #2c2620; font-size: 9px; }
+  .nearby-pin.selected .nb-name { display: block; border-color: #2c2620; font-size: 10px; }
   .pin.nearby-illust {
-    width: auto; height: auto; transform: translate(-9px, -50%);
+    width: auto; height: auto; transform: translate(-7px, -50%);
     justify-content: flex-start; z-index: 5;
   }
-  .pin.nearby-illust.selected { transform: translate(-9px, -50%) scale(1.12); z-index: 30; }
+  .pin.nearby-illust.selected { transform: translate(-7px, -50%) scale(1.12); z-index: 30; }
   /* Pins near the right edge: label flips to the left so it never clips. */
-  .pin.nearby-illust.nb-flip { transform: translate(calc(-100% + 9px), -50%); }
-  .pin.nearby-illust.nb-flip.selected { transform: translate(calc(-100% + 9px), -50%) scale(1.12); }
+  .pin.nearby-illust.nb-flip { transform: translate(calc(-100% + 7px), -50%); }
+  .pin.nearby-illust.nb-flip.selected { transform: translate(calc(-100% + 7px), -50%) scale(1.12); }
   .pin.nearby-illust.nb-flip .nearby-pin { flex-direction: row-reverse; transform: none; }
   .map-view-toggle-chip {
     position: absolute; top: 48px; left: 10px; z-index: 600;
@@ -532,9 +534,9 @@
   }
   .pin-star {
     position: absolute; top: -3px; right: -3px; z-index: 5;
-    width: 13px; height: 13px; border-radius: 999px;
+    width: 10px; height: 10px; border-radius: 999px;
     background: #fbbf24; color: #3b2a10; border: 1.5px solid #fffdf9;
-    font-size: 8px; line-height: 1; font-weight: 900;
+    font-size: 6.5px; line-height: 1; font-weight: 900;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 2px 5px rgba(45,34,24,0.28); pointer-events: none;
   }
@@ -887,7 +889,7 @@
     </div>
   </section>
   <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:center;flex-direction:column;padding:16px;box-sizing:border-box;overflow-y:auto;">
-    <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:999px;border:0;background:#fffaf4;color:#3d2c24;font-size:20px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);">×</button>
+    <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:999px;border:0;background:#fffaf4;color:#3d2c24;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);">×</button>
     <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;">완성~! 🎉</div>
     <div id="hdLbDayTabs" style="display:none;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center;"></div>
     <img id="hdLightboxImg" src="" alt="완성 그림지도" style="max-width:100%;max-height:72vh;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;">
@@ -1283,10 +1285,24 @@ function applyMapView() {
   // real map), never only down in the scroll panel.
   if (actionBar) actionBar.className = "map-action-bar show";
   const mapPickBtn = document.getElementById("mapPickBtn");
+  // Picture map is view-only (2026-12-28): no tap-to-pick there.
+  // Picking lives on the real map only; entering the picture map
+  // cancels any picking in progress.
+  const pictureViewOnly = (mode === "illust");
+  if (pictureViewOnly && isPicking) {
+    isPicking = false;
+    const mw = document.getElementById("mapWrap");
+    if (mw) mw.classList.remove("picking");
+    const panelPick = document.getElementById("pickMapBtn");
+    if (panelPick) { panelPick.classList.remove("active"); panelPick.textContent = "지도에서 찍기"; }
+  }
   if (mapPickBtn) {
+    mapPickBtn.style.display = pictureViewOnly ? "none" : "";
     mapPickBtn.classList.toggle("active", Boolean(isPicking));
     mapPickBtn.textContent = isPicking ? "찍기 취소" : "📍 지도에서 찍기";
   }
+  const panelPickBtn = document.getElementById("pickMapBtn");
+  if (panelPickBtn) panelPickBtn.style.display = pictureViewOnly ? "none" : "";
   const tgl = document.getElementById("mapViewToggleBtn");
   if (tgl) {
     const canToggle = Boolean(whole) && city.mode === "osm";
@@ -1430,9 +1446,9 @@ function ensureLeaflet() {
 
 function pinSizeForZoom(zoom, inRoute, isFocus) {
   const z = (typeof zoom === "number") ? zoom : 12;
-  const base = Math.max(18, Math.min(40, Math.round(18 + (z - 9) * 3.1)));
-  if (isFocus) return Math.min(48, base + 10);
-  if (inRoute) return Math.min(46, base + 5);
+  const base = Math.max(14, Math.min(28, Math.round(14 + (z - 9) * 2.2)));
+  if (isFocus) return Math.min(34, base + 7);
+  if (inRoute) return Math.min(32, base + 4);
   return base;
 }
 
@@ -1823,7 +1839,7 @@ function syncCityState() {
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
   document.getElementById("pickCoordText").textContent = effectiveMapMode(city) === "osm"
     ? "이름만 입력하면 실제 위치 자동 검색!"
-    : "그림지도에서 찍으면 원하는 자리에 꽂혀!";
+    : "그림지도는 보는 것만 돼. 찍기는 실제지도에서!";
   document.getElementById("pageTitle").textContent = city.title;
   document.getElementById("pageSub").textContent = city.sub;
   document.title = city.title;
@@ -2296,7 +2312,7 @@ function drawRoadArrowsOnLeaflet(points, color) {
     const icon = L.divIcon({
       className: "",
       html: '<div style="transform:rotate(' + ang + 'deg);color:' + color + ';font-size:20px;font-weight:900;text-shadow:0 0 3px #fff,0 0 3px #fff;line-height:1;">➤</div>',
-      iconSize: [20, 20], iconAnchor: [10, 10]
+      iconSize: [15, 15], iconAnchor: [7, 7]
     });
     L.marker(a, { icon, interactive: false }).addTo(routeLayer);
   });
@@ -2661,7 +2677,7 @@ function renderIllustMap() {
     btn.innerHTML = nearbyPinHtml(p, i < 4 || selectedId === p.id);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
-      if (isPicking) return; // let illustStage pick this exact spot
+      if (isPicking && effectiveMapMode() === "osm") return; // picture map: pins always viewable
       e.stopPropagation();
       playMeow();
       selectedId = p.id;
@@ -2691,7 +2707,7 @@ function renderIllustMap() {
     btn.innerHTML = catPinHtml(p.cat, inRoute ? String(rIdx + 1) : p.label, p.isCustom);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
-      if (isPicking) return; // let illustStage pick this exact spot
+      if (isPicking && effectiveMapMode() === "osm") return; // picture map: pins always viewable
       e.stopPropagation();
       playMeow();
       selectedId = p.id;
@@ -2725,8 +2741,8 @@ function renderOsmMap(skipFit) {
       const icon = L.divIcon({
         className: "",
         html: '<div class="kok-pin selected' + (inRoute ? " in-route" : "") + compactCls + '" style="width:' + size + 'px;height:' + size + 'px;">' + catPinHtml(fp.cat, text, fp.isCustom) + '</div>',
-        iconSize: [size, size],
-        iconAnchor: [size / 2, size * 0.72]
+        iconSize: [size + 16, size + 16],
+        iconAnchor: [(size + 16) / 2, 8 + size * 0.72]
       });
       L.marker([fp.lat, fp.lng], { icon, zIndexOffset: 950 }).addTo(markerLayer);
       if (!skipFit) leafletMap.setView([fp.lat, fp.lng], 14, { animate: true });
@@ -2819,8 +2835,8 @@ function renderOsmMap(skipFit) {
       className: "",
       html: '<div class="kok-pin' + (inRoute ? " in-route" : "") + (isSel ? " selected" : "") + compactCls
         + '" style="width:' + size + 'px;height:' + size + 'px;">' + catPinHtml(p.cat, text, p.isCustom) + '</div>',
-      iconSize: [size, size],
-      iconAnchor: [size / 2, size * 0.72]
+      iconSize: [size + 16, size + 16],
+      iconAnchor: [(size + 16) / 2, 8 + size * 0.72]
     });
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
     m.on("click", (e) => {
@@ -3517,6 +3533,7 @@ document.getElementById("mapNearbyBtn").addEventListener("click", (e) => {
 });
 document.getElementById("mapPickBtn").addEventListener("click", (e) => {
   e.stopPropagation();
+  if (effectiveMapMode() !== "osm") return; // picture map: view only
   document.getElementById("pickMapBtn").click();
 });
 
@@ -4755,9 +4772,16 @@ const pickCoordText = document.getElementById("pickCoordText");
 const mapWrap = document.getElementById("mapWrap");
 
 pickBtn.addEventListener("click", () => {
-  // Picking stays on whichever map is on screen: on the real map she
-  // picks the route spot there, on the picture map she picks there.
-  // Never force-switch views (2026-12-28 correction).
+  // Picture map is view-only: picking is real-map only (2026-12-28).
+  if (effectiveMapMode() !== "osm") {
+    isPicking = false;
+    mapWrap.classList.remove("picking");
+    pickBtn.classList.remove("active");
+    pickBtn.textContent = "지도에서 찍기";
+    pickCoordText.textContent = "그림지도는 보는 것만 돼. 찍기는 실제지도에서 해 줘!";
+    applyMapView();
+    return;
+  }
   isPicking = !isPicking;
   mapWrap.classList.toggle("picking", isPicking);
   pickBtn.classList.toggle("active", isPicking);
@@ -4765,7 +4789,7 @@ pickBtn.addEventListener("click", () => {
   applyMapView();
   pickCoordText.textContent = isPicking
     ? "지도를 눌러 놓을 자리를 선택해!"
-    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (effectiveMapMode() === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "그림지도에서 찍으면 원하는 자리에 꽂혀!"));
+    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (effectiveMapMode() === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "그림지도는 보는 것만 돼. 찍기는 실제지도에서!"));
   if (isPicking) mapWrap.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
@@ -4844,15 +4868,11 @@ pickBtn.addEventListener("click", () => {
   }, true);
 })();
 
-document.getElementById("illustStage").addEventListener("click", (e) => {
-  if (!isPicking || effectiveMapMode() !== "illust") return;
-  const rect = e.currentTarget.getBoundingClientRect();
-  // Undo the picture zoom so the picked spot is where she actually tapped.
-  const x = Math.max(3, Math.min(97, (((e.clientX - rect.left - illustZoom.x) / illustZoom.scale) / rect.width) * 100));
-  const y = Math.max(4, Math.min(96, (((e.clientY - rect.top - illustZoom.y) / illustZoom.scale) / rect.height) * 100));
-  const geo = wholePictureLatLng(x, y);
-  pendingPos = geo ? { x, y, lat: geo.lat, lng: geo.lng } : { x, y };
-  finishPickUI();
+document.getElementById("illustStage").addEventListener("click", () => {
+  // Picture map is view-only (2026-12-28): tapping empty picture space
+  // never creates a place. Pin taps (description), pinch/pan zoom and
+  // nearby pins still work; picking is on the real map only.
+  return;
 });
 
 // Add custom place
