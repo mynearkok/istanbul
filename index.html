@@ -965,8 +965,7 @@
     <div id="hdLbEmptyNotice" style="display:none;max-width:420px;margin:8px 0;padding:36px 26px;border-radius:18px;background:rgba(255,250,244,.95);border:2px dashed #e6cfa8;color:#5a4335;font-size:15px;font-weight:800;text-align:center;line-height:1.7;">🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.</div>
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;">
-      <button type="button" id="hdLbRedrawBtn" style="padding:10px 16px;border-radius:999px;border:0;background:#d96b4d;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">🔄 새 그림으로 다시 그리기</button>
-      <button type="button" id="hdLbGoMapBtn" style="padding:10px 16px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;">🗺️ 지도에서 보기</button>
+      <button type="button" id="hdLbGoMapBtn" style="padding:10px 18px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.18);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;">🗺️ 지도에서 보기</button>
     </div>
   </div>
   <nav class="bottom-nav" id="bottomNav" aria-label="화면 이동">
@@ -5132,21 +5131,8 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   const nextBtn = document.getElementById("hdLbNextBtn");
   if (prevBtn) prevBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage - 1); });
   if (nextBtn) nextBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage + 1); });
-  const viewportEl = document.getElementById("hdLbViewport");
-  let hdLbSwipedAt = 0;
-  if (viewportEl) {
-    let touchX = null;
-    viewportEl.addEventListener("touchstart", (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
-    viewportEl.addEventListener("touchend", (e) => {
-      if (touchX === null) return;
-      const dx = e.changedTouches[0].clientX - touchX;
-      touchX = null;
-      if (dx <= -40) { hdLbSwipedAt = Date.now(); setHdLbPage(hdLbPage + 1); }
-      else if (dx >= 40) { hdLbSwipedAt = Date.now(); setHdLbPage(hdLbPage - 1); }
-    }, { passive: true });
-  }
+  // Swipe disabled: switch between 그림지도 and 실제지도 using the buttons below.
   if (lb) lb.addEventListener("click", (e) => {
-    if (Date.now() - hdLbSwipedAt < 350) return;
     const t = e.target;
     const isBackdrop = t === lb || t.id === "hdLbViewport" || t.id === "hdLbTrack" || t.tagName === "FIGURE" || t.tagName === "FIGCAPTION";
     if (isBackdrop) lb.style.display = "none";
