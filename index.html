@@ -998,19 +998,35 @@ function clearPickTempMarker() {
   }
 }
 function setPickedOsmPos(lat, lng) {
-  pendingPos = { lat, lng };
+  const city = getCity();
+  const catSel = document.getElementById("customCatSelect");
+  const pickedCat = (catSel && catSel.value) ? catSel.value : "visit";
+  const seq = customPlaces.length + 1;
+  const nid = "c_" + Date.now();
+  const np = {
+    id: nid,
+    label: "★" + seq,
+    cat: pickedCat,
+    isCustom: true,
+    area: city.label + " · 내가 콕 한 곳",
+    name: "내가 콕 한 곳 " + seq,
+    lat, lng,
+    desc: "지도에서 한 번 콕 찍어 바로 저장된 자리야! 필요하면 상세 화면에서 삭제하거나 새로 추가해 줘."
+  };
+  customPlaces.push(np);
+  routeIds.push(nid);
+  selectedId = nid;
+  pendingPos = null;
   clearPickTempMarker();
-  if (leafletMap) {
-    const icon = L.divIcon({
-      className: "",
-      html: '<div style="width:32px;height:32px;border-radius:999px;background:#d96b4d;color:#fff;font-size:17px;font-weight:900;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.3);">📍</div>',
-      iconSize: [32, 32],
-      iconAnchor: [16, 28]
-    });
-    pickTempMarker = L.marker([lat, lng], { icon, zIndexOffset: 1200 }).addTo(leafletMap);
-  }
+  saveCustomPlaces(city.id, customPlaces);
+  saveRoute(city.id, routeIds);
+  isPicking = false;
+  document.getElementById("mapWrap").classList.remove("picking");
+  document.getElementById("pickMapBtn").classList.remove("active");
+  document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
+  document.getElementById("pickCoordText").textContent = "저장 완료! (" + np.name + ") 계속 추가하거나 경로에서 확인해.";
   playMeow();
-  finishPickUI();
+  renderAll();
 }
 function ensureLeaflet() {
   if (leafletMap) return;
