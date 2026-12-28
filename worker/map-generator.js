@@ -38,14 +38,19 @@ function buildWatercolorPrompt({ city, places, brief }) {
     ? brief.vibes.join(", ")
     : "local food, scenic views, cozy streets";
 
+  // Final map style standard: Shimonoseki detailed watercolor map —
+  // recognizable building/place illustrations for every stop, colored pins and
+  // speech bubbles, thick route arrows, bottom food/shops/check boxes.
+  // Text, pins, bubbles, arrows and bottom boxes are overlaid by the app canvas
+  // (accurate Korean, no AI text errors), so the AI draws only the detailed scene.
   return [
-    `Cute Japanese watercolor hand-drawn isometric tourist map of ${city}.`,
-    `Style: warm cream parchment background (#fcf6ec), soft delicate ink outlines, pastel watercolor washes of sea, hills, trees, cozy shops, trains, ferries, and local architecture.`,
-    `Main landmarks/neighborhoods to visually illustrate across the map: ${spotNames || city}.`,
-    `Travel vibe: ${vibes}. Transport: ${transport}.`,
-    `Composition: bird's-eye illustrated map layout with clear winding roads and generous open space so clean UI pins and Korean callout labels can be overlaid accurately on top.`,
-    `CRITICAL: Do NOT render any text, letters, numbers, words, watermarks, or labels inside the illustration itself.`,
-    `Aspect ratio 3:2 landscape, charming storybook travel-guide quality.`,
+    `Detailed cute Japanese watercolor hand-drawn isometric tourist map of ${city}, like a richly illustrated travel-guide poster.`,
+    `Style: warm cream parchment background (#fcf6ec), soft delicate ink outlines, pastel watercolor washes of sea, harbor, hills, cherry trees, cozy shopping streets, trains, ferries, buses, and local architecture.`,
+    `Draw a recognizable building or place illustration for EACH of these stops, spread across the map in route order: ${spotNames || city}. Shops with striped awnings, restaurants, hotels, stations, ferry terminals, shrines, towers, markets and parks must each look like themselves, not generic houses.`,
+    `Travel vibe: ${vibes}. Transport: ${transport}. Show winding roads and a clear main route corridor connecting the stops, with a bus stop / station / harbor where relevant.`,
+    `Composition: bird's-eye illustrated map with generous open sky/sea/park space around each landmark so clean colored pins, Korean speech-bubble labels and thick route arrows can be overlaid accurately on top. Keep the bottom strip calmer for info boxes.`,
+    `CRITICAL: Do NOT render any text, letters, numbers, words, watermarks, signs with writing, or labels inside the illustration itself.`,
+    `Aspect ratio 3:2 landscape, charming storybook travel-guide quality, highly detailed.`,
   ].join(" ");
 }
 
@@ -63,7 +68,7 @@ async function generateWithOpenAI(prompt, apiKey) {
       quality: "medium",
     }),
   });
-  if (!res.ok) throw new Error(`OpenAI error ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`OpenAI error ${res.status}`);
   const data = await res.json();
   const b64 = data && data.data && data.data[0] && data.data[0].b64_json;
   if (!b64) throw new Error("No image returned from OpenAI");
@@ -84,7 +89,7 @@ async function generateWithGemini(prompt, apiKey) {
       }),
     });
     if (!res.ok) {
-      lastErr = `Gemini (${model}) error ${res.status}: ${await res.text()}`;
+      lastErr = `Gemini (${model}) error ${res.status}`;
       if (res.status === 404 || res.status === 429) continue;
       throw new Error(lastErr);
     }
@@ -128,9 +133,19 @@ export default {
 
     try {
       const body = await request.json();
-      const city = String(body.city || "").trim();
-      const places = Array.isArray(body.places) ? body.places.slice(0, 12) : [];
-      const brief = body.brief || {};
+      const city = String(body.city || "").trim().slice(0, 60);
+      const places = (Array.isArray(body.places) ? body.places.slice(0, 12) : [])
+        .map(p => ({
+          name: String((p && p.name) || "").trim().slice(0, 80),
+          cat: String((p && p.cat) || "spot").trim().slice(0, 30),
+        }))
+        .filter(p => p.name);
+      const rawBrief = (body.brief && typeof body.brief === "object") ? body.brief : {};
+      const brief = {
+        transport: String(rawBrief.transport || "").trim().slice(0, 60),
+        vibes: (Array.isArray(rawBrief.vibes) ? rawBrief.vibes.slice(0, 6) : [])
+          .map(v => String(v || "").trim().slice(0, 40)).filter(Boolean),
+      };
       if (!city) {
         return new Response(JSON.stringify({ error: "city is required" }), {
           status: 400,
