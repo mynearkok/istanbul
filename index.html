@@ -946,13 +946,13 @@
       <span class="ico">✨</span>
       <span>1. 시작</span>
     </button>
-    <button type="button" class="bnav-btn" data-nav="map">
-      <span class="ico">🗺</span>
-      <span>2. 지도</span>
-    </button>
     <button type="button" class="bnav-btn" data-nav="route">
       <span class="ico">📍</span>
-      <span>3. 내 경로<span class="bnav-badge" id="navRouteCount" style="display:none;">0</span></span>
+      <span>2. 경로<span class="bnav-badge" id="navRouteCount" style="display:none;">0</span></span>
+    </button>
+    <button type="button" class="bnav-btn" data-nav="map">
+      <span class="ico">🗺</span>
+      <span>3. 지도</span>
     </button>
   </nav>
 </div>
@@ -5749,7 +5749,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
   if (continueBtnEl) {
     continueBtnEl.addEventListener("click", () => {
       // Continue the map already being worked on: keep the current
-      // city and course exactly as they are, just go to 2. 지도.
+      // city and course exactly as they are, just go to 3. 지도.
       // Only if the current city is gone do we fall back to the
       // most recently made user city.
       const uks = Object.keys(userCities || {});
@@ -5798,7 +5798,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
     const dest = destInput.value.trim();
     if (!dest) {
       // No new destination: never block here. Go straight to the
-      // 2. 지도 tab with the city/course already being worked on
+      // 3. 지도 tab with the city/course already being worked on
       // (2026-12-28 request). Nothing is created or erased.
       msg.textContent = "";
       renderAll();
