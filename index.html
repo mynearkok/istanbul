@@ -2354,7 +2354,7 @@ function renderCityBar() {
   bar.querySelectorAll("[data-top-day]").forEach(btn => {
     btn.addEventListener("click", () => {
       activeDayFilter = Number(btn.dataset.topDay);
-      renderAll(true);
+      renderAll(activeDayFilter !== 0);
     });
   });
 
@@ -3170,7 +3170,7 @@ function isPlaceInDay(cid, pid, dm, day) {
 }
 function addPlaceDay(dm, cid, pid, day) {
   if (!day || day < 1) return;
-  const days = getPlaceDays(cid, pid, dm);
+  const days = dm[pid] == null ? [] : getPlaceDays(cid, pid, dm).slice();
   if (days.indexOf(day) < 0) days.push(day);
   days.sort((a, b) => a - b);
   dm[pid] = days;
@@ -3532,7 +3532,9 @@ async function fetchNearbyTransit(p) {
 
 function renderDetail() {
   const box = document.getElementById("detailBox");
-  const p = getPlace(selectedId) || allPlaces()[0];
+  const dayIds = activeRouteIdsForDay();
+  const fallbackId = dayIds[0] || routeIds[0] || null;
+  const p = getPlace(selectedId) || (fallbackId ? getPlace(fallbackId) : null) || allPlaces()[0];
   if (!p) {
     box.innerHTML = '<p class="detail-desc" style="margin:0;color:var(--muted);">아직 담긴 장소가 없어! 위 <strong>직접 입력</strong> 칸에 가고 싶은 곳을 적어 첫 핀을 꽂아 봐.</p>';
     return;
@@ -3761,8 +3763,11 @@ function renderMapQuickRouteBar() {
 
   const goBtn = bar.querySelector("#mqrGoRoute");
   if (goBtn) goBtn.addEventListener("click", () => {
-    const t = document.getElementById("routeTray");
-    if (t) t.scrollIntoView({ behavior: "smooth", block: "center" });
+    activeDayFilter = 0;
+    selectedId = null;
+    renderAll(false);
+    const mc = document.getElementById("mapCard");
+    if (mc) mc.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   bar.querySelectorAll("[data-mqr-order]").forEach(sel => {
     sel.addEventListener("change", () => {
@@ -4910,11 +4915,27 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
     ctx.fillStyle = "#3d2c24";
     ctx.font = '800 26px "Pretendard", sans-serif';
     ctx.fillText(fit(box.title, boxW - 40), x + 22, boxY + 44);
-    ctx.font = '600 22px "Pretendard", sans-serif';
     ctx.fillStyle = "#4f4238";
-    box.lines.slice(0, 4).forEach((line, li) => {
-      ctx.fillText(fit("· " + line, boxW - 40), x + 22, boxY + 86 + li * 36);
-    });
+    const totalLines = box.lines.length;
+    if (totalLines <= 4) {
+      ctx.font = '600 22px "Pretendard", sans-serif';
+      box.lines.forEach((line, li) => {
+        ctx.fillText(fit("· " + line, boxW - 40), x + 22, boxY + 86 + li * 36);
+      });
+    } else if (totalLines <= 6) {
+      ctx.font = '600 18.5px "Pretendard", sans-serif';
+      box.lines.forEach((line, li) => {
+        ctx.fillText(fit("· " + line, boxW - 36), x + 18, boxY + 78 + li * 25);
+      });
+    } else {
+      ctx.font = '600 16px "Pretendard", sans-serif';
+      const show = box.lines.slice(0, 7);
+      const rest = totalLines - show.length;
+      if (rest > 0) show[show.length - 1] = show[show.length - 1] + " (외 " + rest + "줄)";
+      show.forEach((line, li) => {
+        ctx.fillText(fit("· " + line, boxW - 32), x + 16, boxY + 74 + li * 21);
+      });
+    }
   });
 }
 
@@ -6369,8 +6390,9 @@ renderAll = function (keepMapView) {
   _origRenderAll(keepMapView);
   const nc = document.getElementById("navRouteCount");
   if (nc) {
-    nc.textContent = String(routeIds.length);
-    nc.style.display = routeIds.length > 0 ? "inline-block" : "none";
+    const savedCnt = loadSavedHdMaps().length;
+    nc.textContent = String(savedCnt);
+    nc.style.display = savedCnt > 0 ? "inline-block" : "none";
   }
   saveLastUi(document.body.dataset.page);
 };
