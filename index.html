@@ -1834,6 +1834,59 @@ function findGatewayExitGuide(name) {
   return "";
 }
 
+const TRANSIT_STORE = "mynearkok_transit_v1_";
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+async function fetchNearbyTransit(p) {
+  if (!p || typeof p.lat !== "number" || typeof p.lng !== "number") return [];
+  const ck = TRANSIT_STORE + p.id;
+  try {
+    const raw = localStorage.getItem(ck);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const q = '[out:json][timeout:12];('
+    + 'node["highway"="bus_stop"](around:600,' + p.lat + ',' + p.lng + ');'
+    + 'node["railway"~"station|subway_entrance|tram_stop"](around:700,' + p.lat + ',' + p.lng + ');'
+    + 'node["amenity"="bus_station"](around:700,' + p.lat + ',' + p.lng + ');'
+    + ');out 30;';
+  try {
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+      body: "data=" + encodeURIComponent(q)
+    });
+    const data = await res.json();
+    const els = Array.isArray(data.elements) ? data.elements : [];
+    const seen = new Set();
+    const list = [];
+    for (const e of els) {
+      const t = e.tags || {};
+      const nm = (t["name:" + USER_LANG] || t.name || "").trim();
+      if (!nm || seen.has(nm) || typeof e.lat !== "number" || typeof e.lon !== "number") continue;
+      seen.add(nm);
+      const dist = haversineMeters(p.lat, p.lng, e.lat, e.lon);
+      const walkMin = Math.max(1, Math.round(dist / 75));
+      const kind = (t.railway === "station" || t.railway === "subway_entrance" || t.railway === "tram_stop") ? "🚇 전철·역"
+        : (t.amenity === "bus_station" ? "🚌 버스터미널" : "🚌 버스 정류장");
+      list.push({ name: nm, origName: (t.name || nm).trim(), kind, dist, walkMin });
+    }
+    list.sort((a, b) => a.dist - b.dist);
+    const top = list.slice(0, 4);
+    if (top.length) {
+      await translateBatchToUserLang(top);
+      try { localStorage.setItem(ck, JSON.stringify(top)); } catch (e) {}
+    }
+    return top;
+  } catch (e) {
+    return [];
+  }
+}
+
 function renderDetail() {
   const box = document.getElementById("detailBox");
   const p = getPlace(selectedId) || allPlaces()[0];
@@ -1852,9 +1905,13 @@ function renderDetail() {
   const naverMapUrl = "https://map.naver.com/p/search/" + encodeURIComponent(searchName + " " + cityTag);
 
   const exitTip = findGatewayExitGuide(p.name + " " + (p.origName || ""));
-  const exitHtml = exitTip
+  const isHub = /(공항|항|터미널|역|Airport|Port|Station)/i.test(p.name + " " + (p.origName || ""));
+  const exitHtml = (exitTip || isHub)
     ? '<div style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#fff4eb;border:1px solid #f0cba8;font-size:12.5px;line-height:1.5;color:#3d2c24;">'
-      + '<strong style="color:#c26a2b;">🚪 출입구 · 시내 나가는 길</strong><br>' + escapeHtml(exitTip) + '</div>'
+      + '<strong style="color:#c26a2b;">🚪 출입구 · 버스·전철 타는 길</strong>'
+      + (exitTip ? '<br>' + escapeHtml(exitTip) : '')
+      + (isHub ? '<div id="nearbyTransitBox" data-pid="' + escapeHtml(p.id) + '" style="margin-top:6px;padding-top:6px;border-top:1px dashed #e6bfa0;font-size:12px;color:#5a4335;">주변 버스·전철역 찾는 중…</div>' : '')
+      + '</div>'
     : "";
 
   box.innerHTML = '<img id="detailPhoto" class="detail-photo" data-pid="' + escapeHtml(p.id) + '" alt="' + escapeHtml(p.name) + ' 대표사진" style="display:none;">'
@@ -1876,6 +1933,20 @@ function renderDetail() {
     + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> ' + escapeHtml(getCity().label) + ' 숙소 · 티켓 · 투어 예약 링크 연결</div>';
 
   loadDetailPhoto(p, document.getElementById("detailPhoto"));
+
+  const transitBox = document.getElementById("nearbyTransitBox");
+  if (transitBox && transitBox.dataset.pid === p.id) {
+    fetchNearbyTransit(p).then(items => {
+      const tb = document.getElementById("nearbyTransitBox");
+      if (!tb || tb.dataset.pid !== p.id) return;
+      if (!items.length) {
+        tb.textContent = "주변 정류장 정보는 아래 [구글 리뷰·지도]에서 바로 확인해 줘!";
+        return;
+      }
+      tb.innerHTML = "<strong>가까운 탑승지 (도보 예상):</strong><br>"
+        + items.map(it => escapeHtml(it.kind + " " + it.name + " · 약 " + it.dist + "m (도보 " + it.walkMin + "분)")).join("<br>");
+    });
+  }
 
   document.getElementById("toggleRouteBtn").addEventListener("click", () => toggleRoute(p.id));
   const delBtn = document.getElementById("deleteCustomBtn");
