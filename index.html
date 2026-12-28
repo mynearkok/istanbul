@@ -2557,7 +2557,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const subParts = [];
   if (brief && brief.transport) subParts.push(brief.transport);
   if (brief && brief.startPoint) subParts.push("출발:" + brief.startPoint);
-  if (brief && brief.days) subParts.push(brief.days);
+  if (brief && brief.days) subParts.push(String(brief.days).replace(/\+$/, ""));
   if (brief && brief.who) subParts.push(brief.who);
   if (hybrid) subParts.push("총 " + places.length + "곳");
   ctx.fillStyle = "#8a6a55";
@@ -2723,8 +2723,9 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
 
   if (hybrid) {
     // === Numbered cute pins + crisp pastel callout pills with leader lines ===
-    const pinR = 24, pillH = 34;
-    const pillFont = '700 18px "Pretendard", "Jua", sans-serif';
+    const dense = pts.length > 5; // many stops -> slightly smaller pins & pills so nothing collides
+    const pinR = dense ? 21 : 24, pillH = dense ? 32 : 34;
+    const pillFont = dense ? '700 16px "Pretendard", "Jua", sans-serif' : '700 18px "Pretendard", "Jua", sans-serif';
     const headerBottom = 116, barTop = H - 104;
     ctx.font = pillFont;
     const items = pts.map((pt, idx) => {
@@ -2735,7 +2736,11 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       return { pt, idx, label, tw };
     });
     const placedPills = [];
-    const rectsOverlap = (a, b, pad) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+    const overlapArea = (a, b) => {
+      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      return (w > 0 && h > 0) ? w * h : 0;
+    };
     items.forEach((it) => {
       const { pt, idx, label, tw } = it;
       const cands = [];
@@ -2753,13 +2758,18 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       push(pinR + 10, above + 4);
       push(-(tw + pinR + 10), below - 4);
       push(pinR + 10, below - 4);
-      [-40, 40, -80, 80].forEach(dy => push(-tw / 2, above + dy));
-      const candRect = c => ({ x: c.x, y: c.y, w: tw, h: pillH });
-      const hitsOtherPill = c => placedPills.some(p => rectsOverlap(candRect(c), p, 6));
-      const coversOtherPin = c => pts.some((q, qi) => qi !== idx && rectsOverlap(candRect(c), { x: q.x - pinR, y: q.y - pinR, w: pinR * 2, h: pinR * 2 }, 4));
-      let chosen = cands.find(c => !hitsOtherPill(c) && !coversOtherPin(c))
-        || cands.find(c => !hitsOtherPill(c))
-        || cands[0];
+      push(-(tw + 8), above - 4); push(-(tw + 8), below + 4);
+      push(8, above - 4); push(8, below + 4);
+      [-40, 40, -80, 80, -120, 120].forEach(dy => push(-tw / 2, above + dy));
+      const scoreOf = c => {
+        const r = { x: c.x, y: c.y, w: tw, h: pillH };
+        let sc = 0;
+        placedPills.forEach(p => { sc += overlapArea(r, p) * 4; });
+        pts.forEach(q => { sc += overlapArea(r, { x: q.x - pinR - 3, y: q.y - pinR - 3, w: pinR * 2 + 6, h: pinR * 2 + 6 }) * 2; });
+        return sc;
+      };
+      let chosen = cands[0], bestScore = Infinity;
+      cands.forEach(c => { const sc = scoreOf(c); if (sc < bestScore) { bestScore = sc; chosen = c; } });
       placedPills.push({ x: chosen.x, y: chosen.y, w: tw, h: pillH, label, pt, idx });
     });
     // leader lines (drawn under pins & pills)
@@ -2782,7 +2792,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
       ctx.fillStyle = "#fff";
-      ctx.font = '800 22px "Pretendard", sans-serif';
+      ctx.font = (dense ? '800 19px' : '800 22px') + ' "Pretendard", sans-serif';
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
     });
