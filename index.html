@@ -1392,7 +1392,7 @@ async function fetchAutoNearby(city, useMapCenter) {
         localizedByOsm: Boolean(locName),
         lat: elat,
         lng: elng,
-        desc: city.label + " 주변에서 자동으로 불러온 " + sub + "이야. [+ 경로에 담기]를 눌러 내 코스에 추가해 봐!"
+        desc: city.label + " 주변에서 자동으로 불러온 " + sub + koYa(sub) + ". [+ 경로에 담기]를 눌러 내 코스에 추가해 봐!"
       });
     }
     await translateBatchToUserLang(picked);
@@ -2364,6 +2364,49 @@ async function tryFetchAiWatercolorBg(city, places, brief) {
   } catch (e) { return null; }
 }
 
+function koYa(word) {
+  const s = String(word || "").trim();
+  if (!s) return "야";
+  const c = s.charCodeAt(s.length - 1);
+  if (c < 0xAC00 || c > 0xD7A3) return "야";
+  return ((c - 0xAC00) % 28 !== 0) ? "이야" : "야";
+}
+const PRESET_WATERCOLOR_MAPS = {
+  "시모노세키": "./assets/shimonoseki-watercolor-map.png",
+  "제주": "./map-jeju.png",
+  "오사카": "./map-osaka.png",
+  "신주쿠": "./map-shinjuku.png",
+  "도쿄": "./map-shinjuku.png",
+  "서울": "./map-seoul.png",
+  "대부도": "./map-daebudo.png",
+  "이스탄불": "./map.png"
+};
+function findPresetWatercolorMap(label) {
+  const k = String(label || "");
+  for (const key of Object.keys(PRESET_WATERCOLOR_MAPS)) {
+    if (k.includes(key)) return PRESET_WATERCOLOR_MAPS[key];
+  }
+  return null;
+}
+function transportEmoji(t) {
+  if (!t) return "🗺️";
+  if (t.includes("배") || t.includes("페리")) return "🚢";
+  if (t.includes("자차") || t.includes("렌트")) return "🚗";
+  if (t.includes("대중교통") || t.includes("버스")) return "🚌";
+  if (t.includes("기차") || t.includes("KTX")) return "🚆";
+  if (t.includes("비행기")) return "✈️";
+  return "🗺️";
+}
+const FAST_GATEWAY_COORDS = {
+  "시모노세키항 국제터미널": { lat: 33.9478, lng: 130.9231, zoom: 13 },
+  "시모노세키역": { lat: 33.9504, lng: 130.9225, zoom: 13 },
+  "부산항 국제여객터미널": { lat: 35.1157, lng: 129.0488, zoom: 13 },
+  "간사이국제공항": { lat: 34.4320, lng: 135.2304, zoom: 11 },
+  "인천국제공항": { lat: 37.4602, lng: 126.4407, zoom: 11 },
+  "제주국제공항": { lat: 33.5070, lng: 126.4929, zoom: 12 },
+  "타오위안국제공항": { lat: 25.0797, lng: 121.2342, zoom: 11 }
+};
+
 function drawInstantHanddrawnMap(city, places, brief, dayNum) {
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;
@@ -2372,6 +2415,9 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
   // Warm cream paper background
   ctx.fillStyle = "#fcf6ec";
   ctx.fillRect(0, 0, W, H);
+  // Cute rolling hills FIRST so header title is never covered!
+  ctx.fillStyle = "#e7f1d8";
+  ctx.beginPath(); ctx.moveTo(0, 175); ctx.quadraticCurveTo(180, 95, 390, 155); ctx.quadraticCurveTo(640, 85, 860, 150); ctx.quadraticCurveTo(990, 115, W, 165); ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
   // Subtle watercolor coastal / park blobs
   ctx.fillStyle = "#dff1f7";
   ctx.beginPath(); ctx.ellipse(W * 0.86, H * 0.78, 220, 145, -0.2, 0, Math.PI * 2); ctx.fill();
@@ -2383,9 +2429,11 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
   ctx.strokeStyle = "#e6cfa8";
   ctx.lineWidth = 6;
   ctx.strokeRect(18, 18, W - 36, H - 36);
-  // Header banner
+  // Header banner (always crisp on top of hills!)
+  ctx.fillStyle = "rgba(255,250,242,0.88)";
+  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(36, 30, W - 72, 92, 16); ctx.fill(); }
   ctx.fillStyle = "#3d2c24";
-  ctx.font = "800 38px sans-serif";
+  ctx.font = "800 36px sans-serif";
   const dayLabel = dayNum && dayNum > 0 ? (" · " + dayNum + "일차") : "";
   ctx.fillText("🐾 MyNear콕 · " + city.label + dayLabel + " 손그림 경로 지도", 52, 76);
   const subParts = [];
@@ -2420,11 +2468,8 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
     }));
   }
 
-  // Cute illustrated terrain details: hills, waves, tiny trees, houses, boat, clouds, compass
+  // Cute illustrated terrain details: waves, tiny trees, houses, boat, clouds, compass
   ctx.save();
-  // Soft rolling watercolor hills
-  ctx.fillStyle = "#e7f1d8";
-  ctx.beginPath(); ctx.moveTo(0, 175); ctx.quadraticCurveTo(180, 95, 390, 155); ctx.quadraticCurveTo(640, 85, 860, 150); ctx.quadraticCurveTo(990, 115, W, 165); ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
   // Subtle coastal waves
   ctx.strokeStyle = "rgba(116,177,204,0.45)";
   ctx.lineWidth = 3;
@@ -2572,21 +2617,34 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     return;
   }
   const brief = loadTripBrief();
-  drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
-  const cv = document.getElementById("hdCanvas");
-  if (cv) {
+  const presetMapUrl = findPresetWatercolorMap(city.label);
+  const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
+  const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
+  if (presetMapUrl) {
+    const nid = "hd_" + Date.now();
     try {
-      const dataUrl = cv.toDataURL("image/jpeg", 0.84);
-      const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
-      const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
-      const nid = "hd_" + Date.now();
       const list = loadSavedHdMaps();
-      list.unshift({ id: nid, title, img: dataUrl });
+      list.unshift({ id: nid, title: title + " · 수채화 완성본", img: presetMapUrl });
       saveSavedHdMaps(list);
       renderSavedHdMaps();
-      openHdLightbox(dataUrl, title, nid);
-      playMeow();
     } catch (e) {}
+    openHdLightbox(presetMapUrl, title + " · 수채화 완성본", nid);
+    playMeow();
+  } else {
+    drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
+    const cv = document.getElementById("hdCanvas");
+    if (cv) {
+      try {
+        const dataUrl = cv.toDataURL("image/jpeg", 0.84);
+        const nid = "hd_" + Date.now();
+        const list = loadSavedHdMaps();
+        list.unshift({ id: nid, title, img: dataUrl });
+        saveSavedHdMaps(list);
+        renderSavedHdMaps();
+        openHdLightbox(dataUrl, title, nid);
+        playMeow();
+      } catch (e) {}
+    }
   }
 
   const briefLine = brief
@@ -2987,7 +3045,7 @@ function renderTripBriefBar() {
   const bar = document.getElementById("tripBriefBar");
   const txt = document.getElementById("tripBriefText");
   if (!b || !b.dest) { bar.classList.remove("open"); return; }
-  const parts = ["✈️ " + b.dest];
+  const parts = [transportEmoji(b.transport) + " " + b.dest];
   if (b.transport) parts.push(b.transport);
   if (b.startPoint) parts.push("하차:" + b.startPoint);
   if (b.days) parts.push(b.days);
@@ -3372,7 +3430,8 @@ async function fetchLiveGatewayOptions(dest, trans) {
     // Geocode arrival/drop-off point first so route #1 starts right where they get off!
     let startHit = null;
     if (startPoint) {
-      startHit = await geocodePlace(startPoint);
+      startHit = FAST_GATEWAY_COORDS[startPoint] || null;
+      if (!startHit) startHit = await geocodePlace(startPoint);
       if (!startHit) startHit = await geocodePlace(startPoint + " " + dest);
     }
 
