@@ -485,8 +485,12 @@
   /* Floating actions ON the picture map: load nearby + tap-to-pick,
      reachable without scrolling down to the panel. */
   .map-action-bar {
-    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-    z-index: 1200; display: none; gap: 8px; max-width: calc(100% - 16px);
+    /* Raised well inside the map: at bottom:10px the buttons sat behind
+       the fixed bottom nav whenever the map's bottom edge reached the
+       viewport bottom (real-map route picking). */
+    position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
+    z-index: 1300; display: none; gap: 8px; max-width: calc(100% - 16px);
+    pointer-events: auto;
   }
   .map-action-bar.show { display: flex; }
   .map-action-bar button {
@@ -4663,13 +4667,9 @@ const pickCoordText = document.getElementById("pickCoordText");
 const mapWrap = document.getElementById("mapWrap");
 
 pickBtn.addEventListener("click", () => {
-  // '지도에서 찍기' happens on the whole picture map when the city has
-  // one (e.g. 제주 island illustration); real map only without a picture.
-  if (!isPicking && wholePictureMap(getCity()) && effectiveMapMode() !== "illust") {
-    mapViewMode = "illust";
-    applyMapView();
-    renderAll(true);
-  }
+  // Picking stays on whichever map is on screen: on the real map she
+  // picks the route spot there, on the picture map she picks there.
+  // Never force-switch views (2026-12-28 correction).
   isPicking = !isPicking;
   mapWrap.classList.toggle("picking", isPicking);
   pickBtn.classList.toggle("active", isPicking);
