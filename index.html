@@ -650,12 +650,15 @@
   /* 2nd page (map screen, labelled "2. 경로") owns all route work:
      day tabs, route list, Google Maps, share link, save/finish.
      Only the saved-map name list is kept off this page. */
-  #filterBar,
-  .legend { display: none !important; }
   body[data-page="start"] #customAddForm,
   body[data-page="route"] #customAddForm,
   body[data-page="map"] .panel > h2,
-  body[data-page="map"] .panel > .panel-sub { display: none !important; }
+  body[data-page="map"] .panel > .panel-sub,
+  body[data-page="start"] #filterBar,
+  body[data-page="route"] #filterBar,
+  .legend { display: none !important; }
+  #customAddForm .custom-hint,
+  #catPinPicker { display: none !important; }
   body[data-page="map"] #tripStartCard,
   body[data-page="map"] #savedHdMapsWrap,
   body[data-page="map"] .route-page-head,
@@ -813,18 +816,7 @@
     </form>
   </section>
 
-  <div class="filters" id="filterBar" style="display:none;">
-    <button class="chip active" data-filter="all">전체</button>
-    <button class="chip" data-filter="custom">내가 콕 한 곳</button>
-    <button class="chip" data-filter="visit">가볼 만한 곳</button>
-    <button class="chip" data-filter="must">강력추천</button>
-    <button class="chip" data-filter="market">음식점·카페</button>
-    <button class="chip" data-filter="exp">체험·야경</button>
-    <button class="chip" data-filter="airbnb">숙소·펜션</button>
-    <button class="chip" data-filter="near">주변 상가</button>
-  </div>
-
-  <form class="custom-add" id="customAddForm" style="margin:0 0 10px;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--surface);">
+  <form class="custom-add" id="customAddForm" style="margin:0 0 8px;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--surface);">
     <div class="custom-row">
       <input type="text" id="customPlaceInput" class="custom-input" placeholder="장소 이름 입력 (예: 더헤븐CC, 카페명)" maxlength="40" autocomplete="off">
       <button type="submit" class="custom-submit" id="customSubmitBtn">콕! 찍기</button>
@@ -874,6 +866,16 @@
         </div>
         <svg id="pinCalloutSvg"></svg>
         <div id="pinCallout" role="status"></div>
+      </div>
+      <div class="filters" id="filterBar" style="margin:8px 0 4px;">
+        <button class="chip active" data-filter="all">전체</button>
+        <button class="chip" data-filter="custom">내가 콕 한 곳</button>
+        <button class="chip" data-filter="visit">가볼 만한 곳</button>
+        <button class="chip" data-filter="must">강력추천</button>
+        <button class="chip" data-filter="market">음식점·카페</button>
+        <button class="chip" data-filter="exp">체험·야경</button>
+        <button class="chip" data-filter="airbnb">숙소·펜션</button>
+        <button class="chip" data-filter="near">주변 상가</button>
       </div>
       <div class="legend">
         <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
@@ -1705,11 +1707,26 @@ function placeDesc(place) {
   return mine || String((place && place.desc) || "");
 }
 function userDescEditorHtml(place) {
-  const showName = place.isCustom ? String(place.name || "") : String(place.name || "");
+  const showName = String(place.name || "");
+  const curCat = String(place.cat || "visit");
+  const catOpts = [
+    ["custom", "pin-custom.png", "몽이"],
+    ["visit", "pin-visit.png", "명소"],
+    ["market", "pin-market.png", "맛집"],
+    ["exp", "pin-exp.png", "체험"],
+    ["airbnb", "pin-airbnb.png", "숙소"],
+    ["near", "pin-near.png", "상가"]
+  ].map(([k, img, lbl]) => {
+    const active = curCat === k;
+    return '<button type="button" class="ud-cat-btn' + (active ? ' active' : '') + '" data-ud-cat="' + k + '" style="flex:1 0 34px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 1px;border-radius:8px;border:' + (active ? '2px solid #d96b4d;background:#fff4eb' : '1px solid #e2d1be;background:#fff') + ';cursor:pointer;">'
+      + '<img src="' + img + '" alt="' + lbl + '" style="width:20px;height:20px;object-fit:contain;">'
+      + '<span style="font-size:9px;font-weight:800;color:#5a4335;line-height:1;">' + lbl + '</span></button>';
+  }).join("");
   return '<div class="user-desc-box" style="display:flex;flex-direction:column;gap:5px;">'
     + '<input type="text" class="user-name-input" maxlength="40" value="' + escapeHtml(showName) + '" placeholder="장소 이름 (예: 단골 식당, 노을 카페)" aria-label="장소 이름 입력" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:1px solid #d9b89c;background:rgba(255,253,249,0.96);color:#2c2620;font-family:inherit;font-size:12px;font-weight:800;">'
-    + '<textarea class="user-desc-input" rows="2" maxlength="500" placeholder="설명·메모 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력" style="min-height:40px;padding:6px 8px;">'
+    + '<textarea class="user-desc-input" rows="2" maxlength="500" placeholder="설명·메모 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력" style="min-height:38px;padding:6px 8px;">'
     + escapeHtml(getUserDesc(place)) + '</textarea>'
+    + '<div class="ud-cat-row" style="display:flex;gap:4px;overflow-x:auto;padding-bottom:1px;">' + catOpts + '</div>'
     + '<div class="user-desc-row"><button type="button" class="user-desc-save">저장</button>'
     + '<span class="user-desc-msg" role="status"></span></div></div>';
 }
@@ -1719,7 +1736,23 @@ function bindUserDescEditor(root, place) {
   const ta = root.querySelector(".user-desc-input");
   const btn = root.querySelector(".user-desc-save");
   const msg = root.querySelector(".user-desc-msg");
+  const catBtns = root.querySelectorAll("[data-ud-cat]");
+  let pickedCat = String(place.cat || "visit");
   if (!ta || !btn) return;
+  catBtns.forEach(cb => {
+    ["click", "touchstart", "pointerdown", "mousedown"].forEach(ev =>
+      cb.addEventListener(ev, e => e.stopPropagation()));
+    cb.addEventListener("click", () => {
+      pickedCat = cb.dataset.udCat;
+      catBtns.forEach(b => {
+        const act = b.dataset.udCat === pickedCat;
+        b.classList.toggle("active", act);
+        b.style.border = act ? "2px solid #d96b4d" : "1px solid #e2d1be";
+        b.style.background = act ? "#fff4eb" : "#fff";
+      });
+      playMeow();
+    });
+  });
   [ni, ta].filter(Boolean).forEach(el => {
     ["click", "touchstart", "pointerdown", "mousedown", "keydown"].forEach(ev =>
       el.addEventListener(ev, e => e.stopPropagation()));
@@ -1728,25 +1761,24 @@ function bindUserDescEditor(root, place) {
     e.stopPropagation();
     const ok = setUserDesc(place, ta.value);
     const newName = (ni ? ni.value : "").trim().slice(0, 40);
-    if (newName) {
-      place.name = newName;
-      const targetCustom = customPlaces.find(x => x.id === place.id);
-      if (targetCustom) {
-        targetCustom.name = newName;
-        if (String(ta.value || "").trim()) targetCustom.desc = String(ta.value || "").trim();
-        saveCustomPlaces(getCity().id, customPlaces);
-      } else {
-        const targetAuto = autoPlaces.find(x => x.id === place.id);
-        if (targetAuto) targetAuto.name = newName;
+    if (newName) place.name = newName;
+    if (pickedCat) place.cat = pickedCat;
+    const targetCustom = customPlaces.find(x => x.id === place.id);
+    if (targetCustom) {
+      if (newName) targetCustom.name = newName;
+      if (pickedCat) targetCustom.cat = pickedCat;
+      if (String(ta.value || "").trim()) targetCustom.desc = String(ta.value || "").trim();
+      saveCustomPlaces(getCity().id, customPlaces);
+    } else {
+      const targetAuto = autoPlaces.find(x => x.id === place.id);
+      if (targetAuto) {
+        if (newName) targetAuto.name = newName;
+        if (pickedCat) targetAuto.cat = pickedCat;
       }
     }
     if (msg) msg.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해";
-    // Refresh bubble/detail text & quick route bar without moving the map.
-    renderPinCallout();
-    renderMapQuickRouteBar();
-    renderDirectory();
-    const db = document.getElementById("detailBox");
-    if (db && !db.contains(ta)) renderDetail();
+    // Refresh pins, callout, quick bar & directory without resetting zoom/pan.
+    renderAll(true);
     document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해"; });
   });
 }
