@@ -611,6 +611,23 @@
     border: 0; background: transparent; color: #8c7568; font-size: 12.5px;
     text-decoration: underline; cursor: pointer;
   }
+  .ts-continue-row { display: flex; gap: 8px; margin: 0 0 12px; }
+  .ts-continue-btn, .ts-finish-btn {
+    flex: 1 1 0; min-width: 0; padding: 13px 6px;
+    border-radius: 14px; font-family: "Jua", "Pretendard", sans-serif;
+    font-size: 16px; cursor: pointer; white-space: nowrap;
+  }
+  .ts-continue-btn {
+    border: 2px solid #2e7d6b; background: #eefaf5; color: #1f5c4f;
+    box-shadow: 0 4px 12px rgba(46, 125, 107, 0.16);
+  }
+  .ts-continue-btn:active { background: #dff3ea; }
+  .ts-finish-btn {
+    border: 2px solid #d96b4d; background: linear-gradient(135deg, #ef8354 0%, #d96b4d 100%);
+    color: #fff; box-shadow: 0 4px 12px rgba(217, 107, 77, 0.24);
+  }
+  .ts-finish-btn:active { filter: brightness(0.96); }
+  .ts-finish-btn:disabled { opacity: 0.65; cursor: wait; }
   .ts-msg { margin: 8px 0 0; font-size: 12.5px; color: #c85234; font-weight: 700; }
   .trip-brief-bar {
     display: none; align-items: center; justify-content: space-between; gap: 8px;
@@ -702,6 +719,10 @@
   <section class="trip-start-card" id="tripStartCard">
     <h2>여행, 어디부터 시작할까?</h2>
     <p class="trip-start-sub">한 줄로 편하게 적거나, 아래 버튼으로 콕콕 골라도 돼!</p>
+    <div class="ts-continue-row">
+      <button type="button" class="ts-continue-btn" id="tsContinueBtn">만들던 지도 이어가기</button>
+      <button type="button" class="ts-finish-btn" id="tsFinishBtn">완성</button>
+    </div>
     <div style="display:flex;gap:6px;margin-bottom:10px;">
       <input type="text" id="tsQuickInput" class="ts-input" style="flex:1;" placeholder="예: 시모노세키 배타고 가서 2박3일을 하려해" maxlength="80" autocomplete="off">
       <button type="button" id="tsQuickBtn" style="flex-shrink:0;padding:0 13px;border:0;border-radius:13px;background:#3d2c24;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">자동 채우기</button>
@@ -892,11 +913,27 @@
       </div>
     </div>
   </section>
-  <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:center;flex-direction:column;padding:16px;box-sizing:border-box;overflow-y:auto;">
+  <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:flex-start;flex-direction:column;padding:16px;box-sizing:border-box;overflow-y:auto;">
     <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:999px;border:0;background:#fffaf4;color:#3d2c24;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);">×</button>
     <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;">완성~! 🎉</div>
     <div id="hdLbDayTabs" style="display:none;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center;"></div>
-    <img id="hdLightboxImg" src="" alt="완성 그림지도" style="max-width:100%;max-height:72vh;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;">
+    <div id="hdLbViewport" style="width:min(100%,1080px);overflow:hidden;touch-action:pan-y;">
+      <div id="hdLbTrack" style="display:flex;transition:transform .38s cubic-bezier(.22,1,.36,1);">
+        <figure style="flex:0 0 100%;margin:0;box-sizing:border-box;padding:0 2px;">
+          <figcaption style="margin:0 0 8px;color:#fff6ed;font-size:17px;font-weight:900;text-align:center;">1. 그림지도 완성본</figcaption>
+          <img id="hdLightboxImg" src="" alt="완성 그림지도" style="display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;box-sizing:border-box;">
+        </figure>
+        <figure id="hdLbRealPage" style="flex:0 0 100%;margin:0;box-sizing:border-box;padding:0 2px;">
+          <figcaption style="margin:0 0 8px;color:#fff6ed;font-size:17px;font-weight:900;text-align:center;">2. 실제지도 완성본</figcaption>
+          <img id="hdLightboxRealImg" src="" alt="완성 실제지도" style="display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #cfe3d8;background:#eef4f0;box-sizing:border-box;">
+        </figure>
+      </div>
+    </div>
+    <div id="hdLbPageNav" style="display:none;align-items:center;gap:10px;margin-top:12px;">
+      <button type="button" id="hdLbPrevBtn" style="padding:10px 16px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;">‹ 그림지도</button>
+      <span id="hdLbPageIndicator" style="color:#fff6ed;font-size:13px;font-weight:900;min-width:38px;text-align:center;">1 / 2</span>
+      <button type="button" id="hdLbNextBtn" style="padding:10px 16px;border-radius:999px;border:0;background:#2e7d6b;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">실제지도 ›</button>
+    </div>
     <div id="hdLbEmptyNotice" style="display:none;max-width:420px;margin:8px 0;padding:36px 26px;border-radius:18px;background:rgba(255,250,244,.95);border:2px dashed #e6cfa8;color:#5a4335;font-size:15px;font-weight:800;text-align:center;line-height:1.7;">🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.</div>
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;">
@@ -4051,7 +4088,9 @@ function drawPlaceIllustration(ctx, p, cx, topY, s) {
   }
   ctx.restore();
 }
-function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
+function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
+  const isRealFinished = Boolean(opts && opts.variant === "real");
+  const realBg = (opts && opts.realBg) || null;
   const cv = document.getElementById("hdCanvas");
   if (!cv || !places || !places.length) return;
   // Fixed basic frame (reference maps): title band / map / bottom info boxes
@@ -4076,7 +4115,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#fffdf9";
   ctx.font = '40px "Jua", "Pretendard", sans-serif';
-  ctx.fillText(fit(String(city.label).replace(/\(손그림\)/, "") + (tripDays ? " " + tripDays : "") + " 손그림 여행 지도" + dayLabel, W - 140), 52, 72);
+  ctx.fillText(fit(String(city.label).replace(/\(손그림\)/, "") + (tripDays ? " " + tripDays : "") + (isRealFinished ? " 실제 여행 지도" : " 손그림 여행 지도") + dayLabel, W - 140), 52, 72);
   const subParts = [style.legend];
   if (brief && brief.transport && brief.transport !== style.label) {
     subParts.push(localCourseMode(brief).arrivalOnly ? ("도착: " + brief.transport) : brief.transport);
@@ -4098,7 +4137,16 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const isScreenPicture = Boolean(bgImg && wholePicEarly
     && String(bgImg._finishedBgUrl || "").replace(/^\.\//, "") === wholePicEarly.url);
   let bgRect = null;
-  if (bgImg && isScreenPicture) {
+  if (isRealFinished && realBg && realBg.canvas) {
+    ctx.drawImage(realBg.canvas, MAP.x, MAP.y, MAP.w, MAP.h);
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    ctx.fillRect(MAP.x + MAP.w - 150, MAP.y + MAP.h - 34, 150, 34);
+    ctx.fillStyle = "#5a4335";
+    ctx.font = '700 19px "Pretendard", sans-serif';
+    ctx.textAlign = "right";
+    ctx.fillText("© Google Maps", MAP.x + MAP.w - 14, MAP.y + MAP.h - 11);
+    ctx.textAlign = "left";
+  } else if (bgImg && isScreenPicture) {
     const coverSc = Math.max(MAP.w / bgImg.width, MAP.h / bgImg.height);
     const cw = bgImg.width * coverSc, ch = bgImg.height * coverSc;
     ctx.save();
@@ -4131,7 +4179,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
 
   // Project places into the map area.
   // Illustrated cities: x/y are positions on the city image itself.
-  const useXY = city.mode === "illust" && places.every(p => typeof p.x === "number" && typeof p.y === "number");
+  const useXY = !isRealFinished && city.mode === "illust" && places.every(p => typeof p.x === "number" && typeof p.y === "number");
   const hasGeo = places.every(p => typeof p.lat === "number" && typeof p.lng === "number");
   // When the background is the picture-map screen's own picture, geo pins
   // are projected through that picture's frame (same spots as on screen)
@@ -4142,7 +4190,10 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const padX = 130, padTop = 105, padBot = 95;
   let pts = [];
   let geoProject = null;
-  if (useXY) {
+  if (isRealFinished && realBg && realBg.project && hasGeo) {
+    geoProject = realBg.project;
+    pts = places.map(p => Object.assign({ p }, geoProject([p.lat, p.lng])));
+  } else if (useXY) {
     pts = places.map(p => ({ p, x: picRect.x + (p.x / 100) * picRect.w, y: picRect.y + (p.y / 100) * picRect.h }));
     if (hasGeo && places.length >= 2) {
       // Road geometry -> illustration x/y via the route places' bounds (same as live map)
@@ -4215,6 +4266,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
 
   // === Place illustrations under the pins (building/place picture per stop) ===
   pts.forEach((pt, idx) => {
+    if (isRealFinished) return;
     const s = pts.length > 6 ? 0.78 : 1.02;
     drawPlaceIllustration(ctx, pt.p, pt.x, pt.y + 16, s);
   });
@@ -4235,13 +4287,24 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
         }));
         // Simple course line: keep only the big turns of the road, rounded,
         // endpoints exactly on the pins (Shimonoseki reference style).
-        const simple = simplifyCourseLine(
-          roadLine,
-          (road.legs && road.legs.length) ? road.legs : null,
-          (road.legs && road.legs.length) ? pts : null
-        );
-        roadLine = simple.points;
-        courseMids = simple.mids;
+        if (isRealFinished) {
+          // Real-map page keeps the exact road geometry.
+          courseMids = (road.legs && road.legs.length)
+            ? legMidpoints(roadLine, road.legs, (a, b) => Math.hypot(b.x - a.x, b.y - a.y)).map(m => {
+                const i = Math.max(1, Math.min(roadLine.length - 2, roadLine.indexOf(m)));
+                const a = roadLine[i - 1], b = roadLine[i + 1];
+                return { x: m.x, y: m.y, ang: Math.atan2(b.y - a.y, b.x - a.x) };
+              })
+            : [];
+        } else {
+          const simple = simplifyCourseLine(
+            roadLine,
+            (road.legs && road.legs.length) ? road.legs : null,
+            (road.legs && road.legs.length) ? pts : null
+          );
+          roadLine = simple.points;
+          courseMids = simple.mids;
+        }
       }
     }
   } catch (e) { road = null; roadLine = null; courseMids = []; }
@@ -4266,11 +4329,11 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     // Sandy road band under the course so it reads as a road over the picture
-    ctx.strokeStyle = "rgba(250,238,214,0.96)";
-    ctx.lineWidth = 25;
+    ctx.strokeStyle = isRealFinished ? "rgba(255,255,255,0.92)" : "rgba(250,238,214,0.96)";
+    ctx.lineWidth = isRealFinished ? 17 : 25;
     traceCourse(); ctx.stroke();
-    ctx.strokeStyle = "rgba(216,191,158,0.9)";
-    ctx.lineWidth = 25;
+    ctx.strokeStyle = isRealFinished ? "rgba(255,255,255,0)" : "rgba(216,191,158,0.9)";
+    ctx.lineWidth = isRealFinished ? 17 : 25;
     ctx.setLineDash([2, 14]);
     traceCourse(); ctx.stroke();
     ctx.setLineDash([]);
@@ -4527,61 +4590,119 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     });
   });
 }
-document.getElementById("requestMapBtn").addEventListener("click", async () => {
+
+// ---- Finished map page 2: real-map version (same course/pins/route) ----
+const FINISHED_MAP_RECT = { x: 36, y: 146, w: 1528, h: 782 };
+function mercatorWorld(lat, lng, zoom) {
+  const world = 256 * Math.pow(2, zoom);
+  const clat = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+  return {
+    x: (lng + 180) / 360 * world,
+    y: (1 - Math.asinh(Math.tan(clat)) / Math.PI) / 2 * world
+  };
+}
+async function makeRealFinishedBg(places) {
+  const geo = (places || []).filter(pl => typeof pl.lat === "number" && typeof pl.lng === "number");
+  if (!geo.length) return null;
+  const MAP = FINISHED_MAP_RECT;
+  const canvas = document.createElement("canvas");
+  canvas.width = MAP.w; canvas.height = MAP.h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#e9f1ea"; ctx.fillRect(0, 0, MAP.w, MAP.h);
+  const road = (geo.length >= 2 && typeof cachedRoadRoute === "function")
+    ? cachedRoadRoute(geo.map(pl => [pl.lat, pl.lng])) : null;
+  let boundsPts = geo.map(pl => [pl.lat, pl.lng]);
+  if (road && road.points && road.points.length) {
+    const step = Math.max(1, Math.floor(road.points.length / 300));
+    for (let i = 0; i < road.points.length; i += step) boundsPts.push(road.points[i]);
+  }
+  const b0 = boundsPts.map(g => mercatorWorld(g[0], g[1], 0));
+  const spanX0 = Math.max(0, Math.max(...b0.map(q => q.x)) - Math.min(...b0.map(q => q.x)));
+  const spanY0 = Math.max(0, Math.max(...b0.map(q => q.y)) - Math.min(...b0.map(q => q.y)));
+  const availW = MAP.w - 260, availH = MAP.h - 200;
+  let zoom = 15;
+  if (spanX0 > 0 || spanY0 > 0) {
+    const zx = spanX0 > 0 ? Math.log2(availW / spanX0) : 17;
+    const zy = spanY0 > 0 ? Math.log2(availH / spanY0) : 17;
+    zoom = Math.max(3, Math.min(17, Math.floor(Math.min(zx, zy))));
+  }
+  const bz = boundsPts.map(g => mercatorWorld(g[0], g[1], zoom));
+  const minX = Math.min(...bz.map(q => q.x)), maxX = Math.max(...bz.map(q => q.x));
+  const minY = Math.min(...bz.map(q => q.y)), maxY = Math.max(...bz.map(q => q.y));
+  const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+  const scale = Math.min(2, availW / spanX, availH / spanY);
+  const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+  const left = centerX - (MAP.w / scale) / 2;
+  const top = centerY - (MAP.h / scale) / 2;
+  const project = g => {
+    const w = mercatorWorld(g[0], g[1], zoom);
+    return { x: MAP.x + (w.x - left) * scale, y: MAP.y + (w.y - top) * scale };
+  };
+  const n = Math.pow(2, zoom);
+  const tx0 = Math.floor(left / 256), tx1 = Math.floor((left + MAP.w / scale) / 256);
+  const ty0 = Math.max(0, Math.floor(top / 256)), ty1 = Math.min(n - 1, Math.floor((top + MAP.h / scale) / 256));
+  const jobs = [];
+  for (let tx = tx0; tx <= tx1; tx++) {
+    for (let ty = ty0; ty <= ty1; ty++) {
+      const wx = ((tx % n) + n) % n;
+      const url = "https://mt" + (Math.abs(tx + ty) % 4) + ".google.com/vt/lyrs=m&hl="
+        + encodeURIComponent(USER_LANG) + "&x=" + wx + "&y=" + ty + "&z=" + zoom;
+      jobs.push(new Promise(resolve => {
+        const img = new Image();
+        const timer = setTimeout(() => resolve(false), 6000);
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          clearTimeout(timer);
+          try { ctx.drawImage(img, (tx * 256 - left) * scale, (ty * 256 - top) * scale, 256 * scale + 1, 256 * scale + 1); } catch (e) {}
+          resolve(true);
+        };
+        img.onerror = () => { clearTimeout(timer); resolve(false); };
+        img.src = url;
+      }));
+    }
+  }
+  await Promise.allSettled(jobs);
+  return { canvas, project };
+}
+async function renderFinishedPair(city, places, brief, day) {
+  await roadRouteForPlaces(places);
+  const bgImg = await resolveFinishedBgImg(city, places, brief);
+  drawInstantHanddrawnMap(city, places, brief, day, bgImg);
+  const cv = document.getElementById("hdCanvas");
+  const pictureUrl = cv ? cv.toDataURL("image/jpeg", 0.82) : "";
+  const realBg = await makeRealFinishedBg(places);
+  drawInstantHanddrawnMap(city, places, brief, day, null, { variant: "real", realBg });
+  const realUrl = cv ? cv.toDataURL("image/jpeg", 0.82) : "";
+  return { pictureUrl, realUrl, bgImg };
+}
+async function openFinishedMapForCurrentRoute() {
   const city = getCity();
   const dm = loadDayMap(city.id);
   if (!routeIds.length) {
     document.getElementById("shareMsg").textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
-    return;
+    return false;
   }
   const daySource = activeDayFilter > 0
     ? routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter)
     : routeIds;
   const sourceIds = daySource.length ? daySource : routeIds;
   const routePlaces = sourceIds.map(id => getPlace(id)).filter(Boolean);
+  if (!routePlaces.length) return false;
   const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
   const msg = document.getElementById("shareMsg");
   const brief = loadTripBrief();
   const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
   const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
-  const bgImg = await resolveFinishedBgImg(city, routePlaces, brief);
-  if (bgImg) {
-    // 1) Dynamic Hybrid Watercolor Map (부산 · 후쿠오카 · 오사카):
-    //    clean text-free watercolor illustration + the user's real registered pins, real-road route & day tabs
-    await roadRouteForPlaces(routePlaces);
-    drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter, bgImg);
-    const cv = document.getElementById("hdCanvas");
-    if (cv) {
-      try {
-        const dataUrl = cv.toDataURL("image/jpeg", 0.82);
-        const nid = "hd_" + Date.now();
-        const list = loadSavedHdMaps();
-        list.unshift({ id: nid, title: title + " · 수채화 완성본", img: dataUrl, cityId: city.id, cityLabel: city.label });
-        saveSavedHdMaps(list);
-        renderSavedHdMaps();
-        openHdLightbox(dataUrl, title + " · 수채화 완성본", nid, { cityId: city.id, baseTitle: title + " · 수채화 완성본", day: activeDayFilter });
-        playMeow();
-      } catch (e) {}
-    }
-  } else {
-    await roadRouteForPlaces(routePlaces);
-    // 3) Plain Canvas hand-drawn fallback for cities without a watercolor bg yet
-    drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
-    const cv = document.getElementById("hdCanvas");
-    if (cv) {
-      try {
-        const dataUrl = cv.toDataURL("image/jpeg", 0.84);
-        const nid = "hd_" + Date.now();
-        const list = loadSavedHdMaps();
-        list.unshift({ id: nid, title, img: dataUrl, cityId: city.id, cityLabel: city.label });
-        saveSavedHdMaps(list);
-        renderSavedHdMaps();
-        openHdLightbox(dataUrl, title, nid);
-        playMeow();
-      } catch (e) {}
-    }
-  }
-
+  const pair = await renderFinishedPair(city, routePlaces, brief, activeDayFilter);
+  const baseTitle = title + (pair.bgImg ? " · 수채화 완성본" : "");
+  const nid = "hd_" + Date.now();
+  const list = loadSavedHdMaps();
+  list.unshift({ id: nid, title: baseTitle, img: pair.pictureUrl, cityId: city.id, cityLabel: city.label });
+  saveSavedHdMaps(list);
+  renderSavedHdMaps();
+  openHdLightbox(pair.pictureUrl, baseTitle, nid,
+    { cityId: city.id, baseTitle, day: activeDayFilter }, pair.realUrl);
+  playMeow();
   const briefLine = brief
     ? ("\n이동·출발: " + [brief.transport, brief.startPoint].filter(Boolean).join(" → ")
       + "\n기간·동행: " + [brief.days, brief.who].filter(Boolean).join(" · ")
@@ -4590,11 +4711,14 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
-    msg.textContent = "경로를 저장하고 완성 수채화 지도를 띄웠어! (요청 문구도 복사 완료)";
+    msg.textContent = "경로를 저장하고 완성 지도를 띄웠어! (요청 문구도 복사 완료)";
   } catch (e) {
-    msg.textContent = "경로를 저장하고 완성 수채화 지도를 띄웠어!";
+    msg.textContent = "경로를 저장하고 완성 지도를 띄웠어!";
   }
-});
+  return true;
+}
+document.getElementById("requestMapBtn").addEventListener("click", () => { openFinishedMapForCurrentRoute(); });
+
 const SAVED_HDMAPS_KEY = "mynearkok_saved_hdmaps_v1";
 function loadSavedHdMaps() {
   try {
@@ -4607,6 +4731,19 @@ function saveSavedHdMaps(arr) {
 }
 let activeLightboxId = null;
 let hdLbDynamic = null; // { cityId, baseTitle, day } while the popup shows the dynamic hybrid watercolor map
+let hdLbPage = 0; // 0 = 그림지도 완성본, 1 = 실제지도 완성본
+let hdLbPageCount = 1;
+function setHdLbPage(page) {
+  hdLbPage = Math.max(0, Math.min(hdLbPageCount - 1, page));
+  const track = document.getElementById("hdLbTrack");
+  if (track) track.style.transform = "translateX(" + (-hdLbPage * 100) + "%)";
+  const ind = document.getElementById("hdLbPageIndicator");
+  if (ind) ind.textContent = (hdLbPage + 1) + " / " + hdLbPageCount;
+  const prev = document.getElementById("hdLbPrevBtn");
+  const next = document.getElementById("hdLbNextBtn");
+  if (prev) { prev.disabled = hdLbPage === 0; prev.style.opacity = hdLbPage === 0 ? "0.45" : "1"; }
+  if (next) { next.disabled = hdLbPage >= hdLbPageCount - 1; next.style.opacity = hdLbPage >= hdLbPageCount - 1 ? "0.45" : "1"; }
+}
 function getCityRouteForDay(cityId, day) {
   const city = getAllCities()[cityId];
   if (!city) return [];
@@ -4659,22 +4796,29 @@ async function selectHdLightboxDay(day) {
   if (!city) return;
   const places = getCityRouteForDay(cid, day);
   const suffix = day > 0 ? (" · " + day + "일차") : "";
+  const viewport = document.getElementById("hdLbViewport");
+  const pageNav = document.getElementById("hdLbPageNav");
   if (!places.length) {
     // cute soft empty notice inside the popup
-    if (img) img.style.display = "none";
+    if (viewport) viewport.style.display = "none";
+    if (pageNav) pageNav.style.display = "none";
     if (empty) empty.style.display = "block";
     if (ttl) ttl.textContent = hdLbDynamic.baseTitle + suffix;
     return;
   }
-  if (img) img.style.display = "";
+  if (viewport) viewport.style.display = "";
   if (empty) empty.style.display = "none";
-  const bgImg = await resolveFinishedBgImg(city, places, loadTripBrief());
-  drawInstantHanddrawnMap(city, places, loadTripBrief(), day, bgImg);
-  const cv = document.getElementById("hdCanvas");
-  if (!cv) return;
   try {
-    const url = cv.toDataURL("image/jpeg", 0.8);
+    const pair = await renderFinishedPair(city, places, loadTripBrief(), day);
+    const url = pair.pictureUrl;
     if (img) { img.style.transition = "none"; img.src = url; img.style.opacity = "1"; img.style.transform = "scale(1)"; }
+    const realImg = document.getElementById("hdLightboxRealImg");
+    const realPage = document.getElementById("hdLbRealPage");
+    if (realImg) realImg.src = pair.realUrl;
+    if (realPage) realPage.style.display = "";
+    hdLbPageCount = 2;
+    if (pageNav) pageNav.style.display = "flex";
+    setHdLbPage(hdLbPage);
     if (ttl) { ttl.style.transition = "none"; ttl.textContent = hdLbDynamic.baseTitle + suffix; ttl.style.opacity = "1"; }
     if (activeLightboxId) {
       const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, title: hdLbDynamic.baseTitle + suffix }) : x);
@@ -4683,7 +4827,7 @@ async function selectHdLightboxDay(day) {
     }
   } catch (e) {}
 }
-function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
+function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   const lb = document.getElementById("hdLightbox");
   const img = document.getElementById("hdLightboxImg");
   const ttl = document.getElementById("hdLightboxTitle");
@@ -4693,14 +4837,23 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
   hdLbDynamic = dynamic ? Object.assign({ day: 0 }, dynamic) : null;
   img.src = imgSrc;
   img.style.display = "";
+  const viewport = document.getElementById("hdLbViewport");
+  if (viewport) viewport.style.display = "";
+  const realImg = document.getElementById("hdLightboxRealImg");
+  const realPage = document.getElementById("hdLbRealPage");
+  const pageNav = document.getElementById("hdLbPageNav");
+  hdLbPageCount = realSrc ? 2 : 1;
+  if (realImg) realImg.src = realSrc || "";
+  if (realPage) realPage.style.display = realSrc ? "" : "none";
+  if (pageNav) pageNav.style.display = realSrc ? "flex" : "none";
+  setHdLbPage(0);
   const empty = document.getElementById("hdLbEmptyNotice");
   if (empty) empty.style.display = "none";
   if (ttl) ttl.textContent = titleText || "";
   renderHdLbDayTabs();
   // Stage 1: hide map first so big "완성~!" shines alone in the center!
-  img.style.transition = "none";
-  img.style.opacity = "0";
-  img.style.transform = "scale(.88)";
+  if (viewport) { viewport.style.transition = "none"; viewport.style.opacity = "0"; viewport.style.transform = "scale(.88)"; }
+  img.style.opacity = "1"; img.style.transform = "scale(1)";
   if (ttl) { ttl.style.transition = "none"; ttl.style.opacity = "0"; }
   lb.style.display = "flex";
   if (toast) {
@@ -4716,14 +4869,15 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
       toast.style.transition = "opacity .35s ease,transform .35s ease";
       toast.style.opacity = "0";
       toast.style.transform = "translate(-50%,-50%) scale(.9)";
-      img.style.transition = "opacity .45s ease,transform .48s cubic-bezier(.22,1.25,.36,1)";
-      img.style.opacity = "1";
-      img.style.transform = "scale(1)";
+      if (viewport) {
+        viewport.style.transition = "opacity .45s ease,transform .48s cubic-bezier(.22,1.25,.36,1)";
+        viewport.style.opacity = "1";
+        viewport.style.transform = "scale(1)";
+      }
       if (ttl) { ttl.style.transition = "opacity .45s ease"; ttl.style.opacity = "1"; }
     }, 1150);
   } else {
-    img.style.opacity = "1";
-    img.style.transform = "scale(1)";
+    if (viewport) { viewport.style.opacity = "1"; viewport.style.transform = "scale(1)"; }
     if (ttl) ttl.style.opacity = "1";
   }
 }
@@ -4733,6 +4887,22 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
   const redrawBtn = document.getElementById("hdLbRedrawBtn");
   const goMapBtn = document.getElementById("hdLbGoMapBtn");
   if (cb) cb.addEventListener("click", () => { lb.style.display = "none"; });
+  const prevBtn = document.getElementById("hdLbPrevBtn");
+  const nextBtn = document.getElementById("hdLbNextBtn");
+  if (prevBtn) prevBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage - 1); });
+  if (nextBtn) nextBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage + 1); });
+  const viewportEl = document.getElementById("hdLbViewport");
+  if (viewportEl) {
+    let touchX = null;
+    viewportEl.addEventListener("touchstart", (e) => { touchX = e.changedTouches[0].clientX; }, { passive: true });
+    viewportEl.addEventListener("touchend", (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      touchX = null;
+      if (dx <= -40) setHdLbPage(hdLbPage + 1);
+      else if (dx >= 40) setHdLbPage(hdLbPage - 1);
+    }, { passive: true });
+  }
   if (lb) lb.addEventListener("click", (e) => { if (e.target === lb) lb.style.display = "none"; });
   if (goMapBtn) goMapBtn.addEventListener("click", () => {
     lb.style.display = "none";
@@ -4760,14 +4930,18 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
     const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
       .map(id => getPlace(id)).filter(Boolean);
     if (!places.length) return;
-    await roadRouteForPlaces(places);
-    const bgImg = await resolveFinishedBgImg(city, places, loadTripBrief());
-    drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
-    const cv = document.getElementById("hdCanvas");
-    if (!cv) return;
-    const newUrl = cv.toDataURL("image/jpeg", 0.78);
+    const pair = await renderFinishedPair(city, places, loadTripBrief(), activeDayFilter);
+    const newUrl = pair.pictureUrl;
     const imgEl = document.getElementById("hdLightboxImg");
     if (imgEl) imgEl.src = newUrl;
+    const realImgEl = document.getElementById("hdLightboxRealImg");
+    const realPageEl = document.getElementById("hdLbRealPage");
+    const pageNavEl = document.getElementById("hdLbPageNav");
+    if (realImgEl) realImgEl.src = pair.realUrl;
+    if (realPageEl) realPageEl.style.display = "";
+    hdLbPageCount = 2;
+    if (pageNavEl) pageNavEl.style.display = "flex";
+    setHdLbPage(hdLbPage);
     if (activeLightboxId) {
       const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: newUrl }) : x);
       saveSavedHdMaps(list);
@@ -4842,13 +5016,9 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     const dm = loadDayMap(city.id);
     const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
       .map(id => getPlace(id)).filter(Boolean);
-    let bgImg = null;
-    if (places.length) {
-      await roadRouteForPlaces(places);
-      bgImg = await resolveFinishedBgImg(city, places, loadTripBrief());
-      drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
-    }
-    const dataUrl = cv.toDataURL("image/jpeg", 0.82);
+    let pair = null;
+    if (places.length) pair = await renderFinishedPair(city, places, loadTripBrief(), activeDayFilter);
+    const dataUrl = pair ? pair.pictureUrl : cv.toDataURL("image/jpeg", 0.82);
     const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
     const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
     const nid = "hd_" + Date.now();
@@ -4856,7 +5026,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     list.unshift({ id: nid, title, img: dataUrl, cityId: city.id, cityLabel: city.label });
     saveSavedHdMaps(list);
     renderSavedHdMaps();
-    openHdLightbox(dataUrl, title, nid, (bgImg && places.length) ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null);
+    openHdLightbox(dataUrl, title, nid, places.length ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null, pair ? pair.realUrl : null);
     if (msg) msg.textContent = "✅ 앱 안에 저장 완료! 아래 [앱에 저장한 그림지도]에서 언제든 크게 볼 수 있어.";
     playMeow();
   } catch (e) {
@@ -5514,6 +5684,48 @@ async function fetchLiveGatewayOptions(dest, trans) {
         renderAll();
       }
       setPage("map");
+    });
+  }
+  const continueBtnEl = document.getElementById("tsContinueBtn");
+  if (continueBtnEl) {
+    continueBtnEl.addEventListener("click", () => {
+      // Continue the map already being worked on: keep the current
+      // city and course exactly as they are, just go to 2. 지도.
+      // Only if the current city is gone do we fall back to the
+      // most recently made user city.
+      const uks = Object.keys(userCities || {});
+      if (uks.length && !userCities[currentCityId] && !BUILTIN_CITIES[currentCityId]) {
+        currentCityId = uks[uks.length - 1];
+        syncCityState();
+      }
+      renderAll();
+      setPage("map");
+    });
+  }
+  const finishBtnEl = document.getElementById("tsFinishBtn");
+  if (finishBtnEl) {
+    finishBtnEl.addEventListener("click", async () => {
+      // Finish the map already being worked on: same current city/course,
+      // page 1 picture map, page 2 real map. Nothing is erased.
+      const uks = Object.keys(userCities || {});
+      if (uks.length && !userCities[currentCityId] && !BUILTIN_CITIES[currentCityId]) {
+        currentCityId = uks[uks.length - 1];
+        syncCityState();
+      }
+      if (!routeIds.length) {
+        msg.textContent = "아직 담긴 코스가 없어. 만들던 지도 이어가기에서 장소부터 담아 줘!";
+        return;
+      }
+      msg.textContent = "";
+      finishBtnEl.disabled = true;
+      const oldLabel = finishBtnEl.textContent;
+      finishBtnEl.textContent = "완성 중…";
+      try {
+        await openFinishedMapForCurrentRoute();
+      } finally {
+        finishBtnEl.disabled = false;
+        finishBtnEl.textContent = oldLabel;
+      }
     });
   }
   document.getElementById("tripBriefEditBtn").addEventListener("click", () => {
