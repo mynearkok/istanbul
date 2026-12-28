@@ -6232,8 +6232,22 @@ async function fetchLiveGatewayOptions(dest, trans) {
   });
 })();
 
+const LAST_UI_STORE = "mynearkok_last_ui_v1";
+function saveLastUi(page) {
+  try {
+    localStorage.setItem(LAST_UI_STORE, JSON.stringify({
+      page: page || document.body.dataset.page || "start",
+      cityId: currentCityId,
+      day: activeDayFilter
+    }));
+  } catch (e) {}
+}
+function loadLastUi() {
+  try { return JSON.parse(localStorage.getItem(LAST_UI_STORE) || "null"); } catch (e) { return null; }
+}
 function setPage(page) {
   document.body.dataset.page = page;
+  saveLastUi(page);
   document.querySelectorAll("#bottomNav [data-nav]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.nav === page);
   });
@@ -6260,11 +6274,19 @@ renderAll = function (keepMapView) {
     nc.textContent = String(routeIds.length);
     nc.style.display = routeIds.length > 0 ? "inline-block" : "none";
   }
+  saveLastUi(document.body.dataset.page);
 };
 if (location.hash && location.hash.includes("r=")) {
   setPage("map");
 } else {
-  setPage("start");
+  const _last = loadLastUi();
+  if (_last && _last.cityId && (userCities[_last.cityId] || BUILTIN_CITIES[_last.cityId])) {
+    currentCityId = _last.cityId;
+    if (typeof _last.day === "number" && _last.day >= 0) activeDayFilter = _last.day;
+    syncCityState();
+  }
+  const _startPage = (_last && (_last.page === "start" || _last.page === "map" || _last.page === "route")) ? _last.page : "start";
+  setPage(_startPage);
 }
 
 renderAll();
