@@ -124,14 +124,17 @@
   .chip.active { background: var(--coral); border-color: var(--coral); color: #fffdf9; }
 
   /* Layout */
-  .main-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .main-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 100%; }
+  .main-grid > * { min-width: 0; max-width: 100%; }
   @media (min-width: 780px) {
-    .main-grid { grid-template-columns: 1.45fr 1fr; align-items: start; }
+    .main-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
   }
 
   .map-card {
     background: var(--surface); border: 1.5px solid var(--line);
     border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow);
+    min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box;
   }
   .map-wrap {
     position: relative; width: 100%;
@@ -665,7 +668,7 @@
         <span><i class="dot" style="background:var(--sage)"></i>주변 상가</span>
         <span><span style="color:#eab308;font-size:13px;line-height:1;">★</span>내가 콕 한 곳</span>
       </div>
-      <div id="mapQuickRouteBar" style="display:none;margin-top:10px;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,248,242,.72);"></div>
+      <div id="mapQuickRouteBar" style="display:none;width:100%;max-width:100%;min-width:0;overflow:hidden;box-sizing:border-box;margin-top:10px;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(255,248,242,.72);"></div>
     </section>
 
     <aside class="panel">
