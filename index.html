@@ -187,6 +187,34 @@
   .pin.selected .pin-badge { border-color: #2c2620; }
   .pin.hidden { opacity: 0.15; pointer-events: none; }
 
+  /* Pin callout: rounded speech-bubble label offset from the pin (reference-map style) */
+  #pinCalloutSvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+  #pinCallout {
+    position: absolute; z-index: 41; display: none; max-width: min(248px, 68%);
+    background: rgba(255,252,246,0.97); border: 2.5px solid #d96b4d; border-radius: 13px;
+    padding: 7px 26px 8px 11px; box-shadow: 0 5px 16px rgba(61,44,36,0.22);
+    pointer-events: auto;
+  }
+  #pinCallout .pc-title { font-size: 13.5px; font-weight: 900; color: #3d2c24; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pinCallout .pc-sub { font-size: 11.5px; font-weight: 600; color: #6f6457; line-height: 1.35; margin-top: 1px; }
+  #pinCallout .pc-close {
+    position: absolute; top: 2px; right: 5px; border: 0; background: none; cursor: pointer;
+    font-size: 14px; font-weight: 900; color: #a08f81; padding: 2px 4px; line-height: 1;
+  }
+  /* Course segment pill labels on the illustrated map */
+  #routeLabelsLayer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .seg-pill {
+    position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
+    color: #fffdf9; font-size: 10.5px; font-weight: 900; line-height: 1;
+    padding: 4px 8px; border-radius: 999px; border: 1.5px solid rgba(255,253,249,0.95);
+    box-shadow: 0 2px 7px rgba(61,44,36,0.3);
+  }
+  .seg-pill-leaflet {
+    white-space: nowrap; color: #fffdf9; font-size: 10.5px; font-weight: 900; line-height: 1;
+    padding: 4px 8px; border-radius: 999px; border: 1.5px solid rgba(255,253,249,0.95);
+    box-shadow: 0 2px 7px rgba(61,44,36,0.3); transform: translate(-50%, -50%); width: max-content;
+  }
+
   /* Real OpenStreetMap stage */
   #osmStage { display: none; width: 100%; height: 390px; }
   @media (min-width: 780px) { #osmStage { height: 470px; } }
@@ -656,10 +684,13 @@
           <img id="cityMapImg" src="map.png" alt="손그림 여행 지도">
           <svg id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
           <div id="pinsLayer"></div>
+          <div id="routeLabelsLayer"></div>
         </div>
         <div id="osmStage">
           <div id="realMap"></div>
         </div>
+        <svg id="pinCalloutSvg"></svg>
+        <div id="pinCallout" role="status"></div>
       </div>
       <div class="legend">
         <span><i class="dot" style="background:var(--coral)"></i>가볼 만한 곳 · 강력추천</span>
@@ -996,6 +1027,7 @@ let userCities = loadUserCities();
 let currentCityId = "myroute";
 let currentFilter = "all";
 let selectedId = null;
+let pinCalloutVisible = false; // speech-bubble label shown after tapping a pin
 let focusSingleId = null; // when set, map shows ONLY this 1 pin so pins never overlap!
 let pendingPos = null; // {x,y} for illust, {lat,lng} for osm
 let isPicking = false;
@@ -1070,7 +1102,9 @@ function ensureLeaflet() {
   leafletMap.on("zoomend", () => {
     if (getCity().mode !== "osm") return;
     renderOsmMap(true);
+    renderPinCallout();
   });
+  leafletMap.on("move", () => { if (pinCalloutVisible) renderPinCallout(); });
   return true;
 }
 
@@ -1647,6 +1681,7 @@ function fetchRoadRoute(pts) {
             points: coordsGeo.map(c => [c[1], c[0]]),
             distance: route.distance || 0,
             duration: route.duration || 0,
+            legs: (route.legs || []).map(l => ({ distance: l.distance || 0, duration: l.duration || 0 })),
             profile
           };
         }
@@ -1708,8 +1743,134 @@ function drawRoadArrowsOnLeaflet(points, color) {
   });
 }
 
+
+// ---- Course style by transport (reference maps: green solid=walk, blue dashed=bus) ----
+function courseStyleForBrief(brief) {
+  let t = "";
+  try { t = (brief && brief.transport) || ((loadTripBrief() || {}).transport) || ""; } catch (e) {}
+  if (/버스|대중교통/.test(t)) return { key: "bus", label: "버스", color: "#2563eb", dash: [16, 11], legend: "파란 점선: 버스" };
+  if (/자차|렌트|자동차|택시|드라이브/.test(t)) return { key: "car", label: /택시/.test(t) ? "택시" : "차", color: "#e07b24", dash: [], legend: "주황 실선: " + (/택시/.test(t) ? "택시" : "차") };
+  if (/기차|KTX|전철|지하철/.test(t)) return { key: "train", label: "기차", color: "#7c5cbf", dash: [16, 11], legend: "보라 점선: 기차" };
+  if (/배|페리|연락선/.test(t)) return { key: "ferry", label: "배", color: "#7c5cbf", dash: [16, 11], legend: "보라 점선: 배" };
+  if (/비행기|항공/.test(t)) return { key: "flight", label: "비행기", color: "#2f7c8e", dash: [16, 11], legend: "청록 점선: 비행기" };
+  return { key: "walk", label: "도보", color: "#2e9e5b", dash: [], legend: "초록 실선: 도보" };
+}
+function fmtMins(sec) {
+  const m = Math.max(1, Math.round((sec || 0) / 60));
+  if (m >= 90) return Math.floor(m / 60) + "시간 " + (m % 60 ? (m % 60) + "분" : "");
+  return m + "분";
+}
+function segLabelText(style, leg) {
+  if (!leg || !(leg.duration > 0)) return "";
+  return style.label + " " + fmtMins(leg.duration);
+}
+// Split a polyline into per-leg midpoint points using leg distance fractions.
+function legMidpoints(points, legs, distFn) {
+  if (!points || points.length < 2 || !legs || !legs.length) return [];
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + distFn(points[i - 1], points[i]));
+  const total = cum[cum.length - 1] || 1;
+  const legTotal = legs.reduce((a, l) => a + (l.distance || 0), 0) || total;
+  let acc = 0;
+  return legs.map(leg => {
+    const frac = (acc + (leg.distance || 0) / 2) / legTotal;
+    acc += leg.distance || 0;
+    const target = frac * total;
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < target) i++;
+    return points[i];
+  });
+}
+// Warp road geometry so each leg starts/ends exactly on its pins (illustrated
+// x/y positions differ from geo projection), keeping the road shape between.
+function warpRoadToPins(line, legs, pinPts, geoPts) {
+  if (!line || line.length < 2 || !legs || !legs.length || pinPts.length !== geoPts.length) return line;
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y));
+  const total = cum[cum.length - 1] || 1;
+  const legTotal = legs.reduce((a, l) => a + (l.distance || 0), 0) || total;
+  const bounds = [0];
+  let acc = 0;
+  legs.forEach(l => { acc += l.distance || 0; bounds.push(acc / legTotal); });
+  return line.map((pt, i) => {
+    const frac = cum[i] / total;
+    let leg = 0;
+    while (leg < legs.length - 1 && frac > bounds[leg + 1]) leg++;
+    const span = Math.max(0.0001, bounds[leg + 1] - bounds[leg]);
+    const t = Math.max(0, Math.min(1, (frac - bounds[leg]) / span));
+    const o1x = pinPts[leg].x - geoPts[leg].x, o1y = pinPts[leg].y - geoPts[leg].y;
+    const o2x = pinPts[leg + 1].x - geoPts[leg + 1].x, o2y = pinPts[leg + 1].y - geoPts[leg + 1].y;
+    return { x: pt.x + o1x + (o2x - o1x) * t, y: pt.y + o1y + (o2y - o1y) * t };
+  });
+}
+function placeCalloutLines(p, routeIdx) {
+  const cat = (typeof MUST_IDS !== "undefined" && MUST_IDS.has(p.id)) ? "강력추천" : (CAT_LABEL[p.cat] || "장소");
+  const title = (routeIdx >= 0 ? (routeIdx + 1) + "번 · " : "") + cat + " · " + p.name;
+  let sub = p.area || "";
+  const desc = String(p.desc || "").trim();
+  if (!sub && desc) {
+    const first = desc.split(/(?<=[.!?。])\s/)[0];
+    sub = first.length > 26 ? first.slice(0, 26) + "…" : first;
+  }
+  return { title, sub };
+}
+// Speech-bubble label next to the selected pin, with leader line + endpoint dot.
+function renderPinCallout() {
+  const box = document.getElementById("pinCallout");
+  const svg = document.getElementById("pinCalloutSvg");
+  const wrap = document.getElementById("mapWrap");
+  if (!box || !svg || !wrap) return;
+  const hide = () => { box.style.display = "none"; svg.innerHTML = ""; };
+  if (!pinCalloutVisible) { hide(); return; }
+  const p = getPlace(selectedId);
+  if (!p) { hide(); return; }
+  const city = getCity();
+  const wrapRect = wrap.getBoundingClientRect();
+  let px = null, py = null;
+  if (city.mode === "osm") {
+    if (!leafletMap || typeof p.lat !== "number") { hide(); return; }
+    const pt = leafletMap.latLngToContainerPoint([p.lat, p.lng]);
+    const mapRect = document.getElementById("realMap").getBoundingClientRect();
+    px = mapRect.left - wrapRect.left + pt.x;
+    py = mapRect.top - wrapRect.top + pt.y;
+  } else {
+    if (typeof p.x !== "number" || typeof p.y !== "number") { hide(); return; }
+    const stageRect = document.getElementById("illustStage").getBoundingClientRect();
+    px = stageRect.left - wrapRect.left + (p.x / 100) * stageRect.width;
+    py = stageRect.top - wrapRect.top + (p.y / 100) * stageRect.height;
+  }
+  const rIdx = routeIds.indexOf(p.id);
+  const lines = placeCalloutLines(p, rIdx);
+  const color = rIdx === 0 ? "#2f6f68" : (CAT_COLOR[p.cat] || "#d96b4d");
+  box.style.borderColor = color;
+  box.innerHTML = '<button type="button" class="pc-close" aria-label="닫기">×</button>'
+    + '<div class="pc-title">' + escapeHtml(lines.title) + '</div>'
+    + (lines.sub ? '<div class="pc-sub">' + escapeHtml(lines.sub) + '</div>' : "");
+  box.querySelector(".pc-close").addEventListener("click", (e) => {
+    e.stopPropagation(); pinCalloutVisible = false; renderPinCallout();
+  });
+  box.style.display = "block";
+  const bw = box.offsetWidth, bh = box.offsetHeight;
+  const W = wrapRect.width, H = wrapRect.height;
+  // Prefer above the pin, offset toward the roomier side; clamp inside the map.
+  let bx = px - bw / 2 + (px < W * 0.3 ? 34 : (px > W * 0.7 ? -34 : 0));
+  let by = py - bh - 44;
+  if (by < 6) by = py + 34;
+  bx = Math.max(6, Math.min(W - bw - 6, bx));
+  by = Math.max(6, Math.min(H - bh - 6, by));
+  box.style.left = bx + "px";
+  box.style.top = by + "px";
+  const ex = Math.max(bx + 14, Math.min(bx + bw - 14, px));
+  const ey = Math.max(by + 8, Math.min(by + bh - 8, py));
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.innerHTML = '<line x1="' + px + '" y1="' + py + '" x2="' + ex + '" y2="' + ey + '" stroke="' + color + '" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>'
+    + '<circle cx="' + px + '" cy="' + py + '" r="5" fill="' + color + '" stroke="#fffdf9" stroke-width="2.5"/>';
+}
+
 function renderIllustMap() {
   const svg = document.getElementById("routeSvg");
+  const labelsLayer = document.getElementById("routeLabelsLayer");
+  if (labelsLayer) labelsLayer.innerHTML = "";
   const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
   if (pts.length >= 2) {
     const d = pts.map((p, i) => (i === 0 ? "M " : "L ") + p.x + " " + p.y).join(" ");
@@ -1734,10 +1895,41 @@ function renderIllustMap() {
         const y = minY + (1 - (g[0] - minLat) / spanLat) * Math.max(4, maxY - minY);
         return x.toFixed(2) + " " + y.toFixed(2);
       });
-      const pathD = "M " + rd.join(" L ");
+      const style = courseStyleForBrief();
+      const dashAttr = style.dash.length ? ' stroke-dasharray="2.6 1.9"' : "";
+      // Direction arrows crawling along the road shape
+      let proj = rd.map(t => t.split(" ").map(Number));
+      if (road.legs && road.legs.length) {
+        const pinPts = pts.map(pl => ({ x: pl.x, y: pl.y }));
+        const geoPts = pts.map(pl => ({
+          x: minX + ((pl.lng - minLng) / spanLng) * Math.max(4, maxX - minX),
+          y: minY + (1 - (pl.lat - minLat) / spanLat) * Math.max(4, maxY - minY)
+        }));
+        proj = warpRoadToPins(proj.map(a => ({ x: a[0], y: a[1] })), road.legs, pinPts, geoPts)
+          .map(q => [Math.max(1, Math.min(99, q.x)), Math.max(1, Math.min(99, q.y))]);
+      }
+      let arrows = "";
+      [0.25, 0.5, 0.75].forEach(frac => {
+        const i = Math.min(proj.length - 2, Math.max(0, Math.floor(proj.length * frac)));
+        const a = proj[i], b = proj[i + 1];
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        arrows += '<g transform="translate(' + a[0] + ' ' + a[1] + ') rotate(' + ang + ')">'
+          + '<path d="M 1.7 0 L -1.25 -1.15 L -0.65 0 L -1.25 1.15 Z" fill="' + style.color + '" stroke="#fff6e6" stroke-width="0.28"/></g>';
+      });
+      const pathD = "M " + proj.map(a => a[0].toFixed(2) + " " + a[1].toFixed(2)).join(" L ");
       svg.innerHTML =
         '<path d="' + pathD + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />' +
-        '<path d="' + pathD + '" fill="none" stroke="#2563eb" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />';
+        '<path d="' + pathD + '" fill="none" stroke="' + style.color + '" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"' + dashAttr + ' />' +
+        arrows;
+      // Segment pill labels (transport + minutes from OSRM legs)
+      if (labelsLayer && road.legs && road.legs.length) {
+        const mids = legMidpoints(proj, road.legs, (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]));
+        labelsLayer.innerHTML = mids.map((m, i) => {
+          const txt = segLabelText(style, road.legs[i]);
+          if (!txt || !m) return "";
+          return '<span class="seg-pill" style="left:' + m[0] + '%;top:' + m[1] + '%;background:' + style.color + '">' + escapeHtml(txt) + '</span>';
+        }).join("");
+      }
     });
   } else {
     svg.innerHTML = "";
@@ -1769,8 +1961,8 @@ function renderIllustMap() {
       if (isPicking) return;
       playMeow();
       selectedId = p.id;
+      pinCalloutVisible = true;
       renderAll();
-      document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
     layer.appendChild(btn);
   });
@@ -1820,9 +2012,21 @@ function renderOsmMap(skipFit) {
       if (!road || !road.points || road.points.length < 2) return; // keep guide if router unreachable
       if (seq !== roadRouteSeq || routeIds.join(",") !== routeKeyAtStart || !routeLayer || !leafletMap) return;
       routeLayer.clearLayers();
+      const style = courseStyleForBrief();
       L.polyline(road.points, { color: "rgba(255,253,249,0.95)", weight: 10, lineCap: "round", lineJoin: "round" }).addTo(routeLayer);
-      L.polyline(road.points, { color: "#2563eb", weight: 5.5, lineCap: "round", lineJoin: "round" }).addTo(routeLayer);
-      drawRoadArrowsOnLeaflet(road.points, "#2563eb");
+      L.polyline(road.points, { color: style.color, weight: 5.5, lineCap: "round", lineJoin: "round", dashArray: style.dash.length ? "14 10" : null }).addTo(routeLayer);
+      drawRoadArrowsOnLeaflet(road.points, style.color);
+      if (road.legs && road.legs.length) {
+        const mids = legMidpoints(road.points, road.legs, (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]));
+        mids.forEach((m, i) => {
+          const txt = segLabelText(style, road.legs[i]);
+          if (!txt || !m) return;
+          L.marker(m, {
+            interactive: false,
+            icon: L.divIcon({ className: "", html: '<div class="seg-pill-leaflet" style="background:' + style.color + '">' + escapeHtml(txt) + '</div>', iconSize: [0, 0] })
+          }).addTo(routeLayer);
+        });
+      }
       if (!skipFit) leafletMap.fitBounds(L.latLngBounds(road.points), { padding: [44, 44], maxZoom: 15 });
     });
   }
@@ -1850,9 +2054,8 @@ function renderOsmMap(skipFit) {
       }
       playMeow();
       selectedId = p.id;
-      focusSingleId = p.id;
-      renderAll();
-      document.getElementById("detailBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      pinCalloutVisible = true;
+      renderAll(true);
     });
     m.addTo(markerLayer);
   });
@@ -2364,6 +2567,7 @@ function renderDirectory() {
       playMeow();
       selectedId = row.dataset.select;
       focusSingleId = row.dataset.select;
+      pinCalloutVisible = true;
       renderAll();
       document.getElementById("mapWrap").scrollIntoView({ behavior: "smooth", block: "center" });
     });
@@ -2458,6 +2662,7 @@ function renderAll(keepMapView) {
   renderRouteTray();
   renderDetail();
   renderDirectory();
+  renderPinCallout();
 }
 
 // Filters
@@ -2617,483 +2822,355 @@ function wrapCanvasText(ctx, text, maxW, maxLines) {
   return out;
 }
 
+function finishedBgUrl(city) {
+  // Watercolor terrain for the finished map: hybrid bg first, else the city's
+  // own illustrated map image (pins then align by their x/y on that image).
+  return findCityWatercolorBg(city.label) || (city.mode === "illust" ? city.img : null);
+}
 function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const cv = document.getElementById("hdCanvas");
-  if (!cv) return;
+  if (!cv || !places || !places.length) return;
+  // Fixed basic frame (reference maps): title band / map / bottom info boxes
+  const W = 1600, H = 1180;
+  cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
-  const W = cv.width, H = cv.height;
-  const hybrid = !!bgImg;
-  // Warm cream paper background
+  const style = courseStyleForBrief(brief);
+  const rr = (x, y, w, h, r) => {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  };
+  const fit = (text, maxW) => truncateCanvasText(ctx, String(text || ""), maxW);
+
   ctx.fillStyle = "#fcf6ec";
   ctx.fillRect(0, 0, W, H);
 
-  if (hybrid) {
-    // === Dynamic Hybrid Watercolor Map: the real storybook watercolor illustration IS the terrain ===
-    const rr = 24;
-    ctx.save();
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(10, 10, W - 20, H - 20, rr); else ctx.rect(10, 10, W - 20, H - 20);
-    ctx.clip();
-    const sc = Math.max(W / bgImg.width, H / bgImg.height);
-    const dw = bgImg.width * sc, dh = bgImg.height * sc;
-    ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    // Very subtle warm parchment wash for high readability
-    ctx.fillStyle = "rgba(252,246,236,0.14)";
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-    // Soft rounded cream border
-    ctx.strokeStyle = "#e6cfa8";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(10, 10, W - 20, H - 20, rr); else ctx.rect(10, 10, W - 20, H - 20);
-    ctx.stroke();
-  } else {
-    // Cute rolling hills FIRST so header title is never covered!
-    ctx.fillStyle = "#e7f1d8";
-    ctx.beginPath(); ctx.moveTo(0, 175); ctx.quadraticCurveTo(180, 95, 390, 155); ctx.quadraticCurveTo(640, 85, 860, 150); ctx.quadraticCurveTo(990, 115, W, 165); ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
-    // Subtle watercolor coastal / park blobs
-    ctx.fillStyle = "#dff1f7";
-    ctx.beginPath(); ctx.ellipse(W * 0.86, H * 0.78, 220, 145, -0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(W * 0.14, H * 0.85, 190, 110, 0.25, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#e4f0dc";
-    ctx.beginPath(); ctx.ellipse(W * 0.18, H * 0.25, 160, 100, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.22, 140, 85, 0.2, 0, Math.PI * 2); ctx.fill();
-    // Soft border frame
-    ctx.strokeStyle = "#e6cfa8";
-    ctx.lineWidth = 6;
-    ctx.strokeRect(18, 18, W - 36, H - 36);
-  }
-
-  // === Header title pill (always crisp on top!) ===
+  // === Top title band ===
   const tripDays = (brief && brief.days) ? String(brief.days).replace(/\+$/, "") : "";
   const dayLabel = dayNum && dayNum > 0 ? (" · " + dayNum + "일차") : "";
-  const titleText = hybrid
-    ? ("🐾 MyNear콕 · " + city.label + (tripDays ? " " + tripDays : "") + " 여행 지도" + dayLabel)
-    : ("🐾 MyNear콕 · " + city.label + dayLabel + " 손그림 경로 지도");
-  if (hybrid) {
-    ctx.fillStyle = "rgba(255,250,243,0.93)";
-    ctx.strokeStyle = "#e6cfa8";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(26, 22, W - 52, 86, 20); else ctx.rect(26, 22, W - 52, 86);
-    ctx.fill(); ctx.stroke();
-  } else {
-    ctx.fillStyle = "rgba(255,250,242,0.88)";
-    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(36, 30, W - 72, 92, 16); ctx.fill(); }
-  }
+  ctx.fillStyle = "#e86a7a";
+  rr(24, 22, W - 48, 104, 22); ctx.fill();
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#3d2c24";
-  ctx.font = hybrid ? '30px "Jua", "Pretendard", sans-serif' : '800 36px sans-serif';
-  ctx.fillText(titleText, hybrid ? 46 : 52, hybrid ? 58 : 76);
-  const subParts = [];
-  if (brief && brief.transport) subParts.push(brief.transport);
-  if (brief && brief.startPoint) subParts.push("출발:" + brief.startPoint);
-  if (brief && brief.days) subParts.push(String(brief.days).replace(/\+$/, ""));
+  ctx.fillStyle = "#fffdf9";
+  ctx.font = '40px "Jua", "Pretendard", sans-serif';
+  ctx.fillText(fit(String(city.label).replace(/\(손그림\)/, "") + (tripDays ? " " + tripDays : "") + " 손그림 여행 지도" + dayLabel, W - 140), 52, 72);
+  const subParts = [style.legend];
+  if (brief && brief.transport && brief.transport !== style.label) subParts.push(brief.transport);
+  if (brief && brief.startPoint) subParts.push("출발: " + brief.startPoint);
   if (brief && brief.who) subParts.push(brief.who);
-  if (hybrid) subParts.push("총 " + places.length + "곳");
-  ctx.fillStyle = "#8a6a55";
-  ctx.font = hybrid ? '700 18px "Pretendard", sans-serif' : '600 20px sans-serif';
-  ctx.fillText(truncateCanvasText(ctx, subParts.length ? subParts.join(" · ") : ("총 " + places.length + "곳 나만의 여행 동선"), W - 104), hybrid ? 48 : 52, hybrid ? 90 : 108);
+  subParts.push("총 " + places.length + "곳");
+  ctx.font = '700 21px "Pretendard", sans-serif';
+  ctx.fillStyle = "rgba(255,253,249,0.92)";
+  ctx.fillText(fit(subParts.join("  |  "), W - 140), 52, 106);
 
-  // Project lat/lng (or illustration x/y) into canvas box with comfortable padding
-  const padL = 110, padR = 110, padT = hybrid ? 140 : 165, padB = hybrid ? 190 : 110;
+  // === Map area ===
+  const MAP = { x: 36, y: 146, w: W - 72, h: 782 };
+  ctx.save();
+  rr(MAP.x, MAP.y, MAP.w, MAP.h, 26); ctx.clip();
+  if (bgImg) {
+    const sc = Math.max(MAP.w / bgImg.width, MAP.h / bgImg.height);
+    const dw = bgImg.width * sc, dh = bgImg.height * sc;
+    ctx.drawImage(bgImg, MAP.x + (MAP.w - dw) / 2, MAP.y + (MAP.h - dh) / 2, dw, dh);
+    ctx.fillStyle = "rgba(252,246,236,0.12)";
+    ctx.fillRect(MAP.x, MAP.y, MAP.w, MAP.h);
+  } else {
+    ctx.fillStyle = "#f3ecd9";
+    ctx.fillRect(MAP.x, MAP.y, MAP.w, MAP.h);
+    ctx.fillStyle = "#e7f1d8";
+    ctx.beginPath();
+    ctx.moveTo(MAP.x, MAP.y + 150);
+    ctx.quadraticCurveTo(MAP.x + 320, MAP.y + 40, MAP.x + 640, MAP.y + 120);
+    ctx.quadraticCurveTo(MAP.x + 980, MAP.y + 45, MAP.x + MAP.w, MAP.y + 140);
+    ctx.lineTo(MAP.x + MAP.w, MAP.y); ctx.lineTo(MAP.x, MAP.y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#dff1f7";
+    ctx.beginPath(); ctx.ellipse(MAP.x + MAP.w * 0.86, MAP.y + MAP.h * 0.82, 300, 150, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(MAP.x + MAP.w * 0.13, MAP.y + MAP.h * 0.88, 260, 115, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e4f0dc";
+    ctx.beginPath(); ctx.ellipse(MAP.x + MAP.w * 0.18, MAP.y + MAP.h * 0.3, 220, 120, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(MAP.x + MAP.w * 0.84, MAP.y + MAP.h * 0.26, 190, 100, 0.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Project places into the map area.
+  // Illustrated cities: x/y are positions on the city image itself.
+  const useXY = city.mode === "illust" && places.every(p => typeof p.x === "number" && typeof p.y === "number");
   const hasGeo = places.every(p => typeof p.lat === "number" && typeof p.lng === "number");
-  const hasXY = places.every(p => typeof p.x === "number" && typeof p.y === "number");
+  const padX = 130, padTop = 105, padBot = 95;
   let pts = [];
-  if (hasGeo && places.length >= 2) {
+  let geoProject = null;
+  if (useXY) {
+    pts = places.map(p => ({ p, x: MAP.x + (p.x / 100) * MAP.w, y: MAP.y + (p.y / 100) * MAP.h }));
+    if (hasGeo && places.length >= 2) {
+      // Road geometry -> illustration x/y via the route places' bounds (same as live map)
+      const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
+      const xs = places.map(p => p.x), ys = places.map(p => p.y);
+      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+      const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanLat = Math.max(0.001, maxLat - minLat), spanLng = Math.max(0.001, maxLng - minLng);
+      geoProject = g => ({
+        x: MAP.x + ((minX + ((g[1] - minLng) / spanLng) * Math.max(4, maxX - minX)) / 100) * MAP.w,
+        y: MAP.y + ((minY + (1 - (g[0] - minLat) / spanLat) * Math.max(4, maxY - minY)) / 100) * MAP.h
+      });
+    }
+  } else if (hasGeo && places.length >= 2) {
     const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
     const minLat = Math.min(...lats), maxLat = Math.max(...lats);
     const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
-    const spanLat = Math.max(0.002, maxLat - minLat);
-    const spanLng = Math.max(0.002, maxLng - minLng);
-    pts = places.map(p => ({
-      p,
-      x: padL + ((p.lng - minLng) / spanLng) * (W - padL - padR),
-      y: padT + (1 - (p.lat - minLat) / spanLat) * (H - padT - padB)
-    }));
-  } else if (hasXY && places.length >= 2 && hybrid) {
-    const xs = places.map(p => p.x), ys = places.map(p => p.y);
-    const minX = Math.min(...xs), maxX = Math.max(...xs);
-    const minY = Math.min(...ys), maxY = Math.max(...ys);
-    const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
-    pts = places.map(p => ({
-      p,
-      x: padL + ((p.x - minX) / spanX) * (W - padL - padR),
-      y: padT + ((p.y - minY) / spanY) * (H - padT - padB)
-    }));
+    const spanLat = Math.max(0.002, maxLat - minLat), spanLng = Math.max(0.002, maxLng - minLng);
+    geoProject = g => ({
+      x: MAP.x + padX + ((g[1] - minLng) / spanLng) * (MAP.w - padX * 2),
+      y: MAP.y + padTop + (1 - (g[0] - minLat) / spanLat) * (MAP.h - padTop - padBot)
+    });
+    pts = places.map(p => Object.assign({ p }, geoProject([p.lat, p.lng])));
   } else {
     pts = places.map((p, i) => ({
       p,
-      x: padL + (places.length === 1 ? (W - padL - padR) / 2 : (i / (places.length - 1)) * (W - padL - padR)),
-      y: H * (hybrid ? 0.48 : 0.52) + (i % 2 === 0 ? -55 : 55)
+      x: MAP.x + padX + (places.length === 1 ? (MAP.w - padX * 2) / 2 : (i / (places.length - 1)) * (MAP.w - padX * 2)),
+      y: MAP.y + MAP.h * 0.5 + (i % 2 === 0 ? -70 : 70)
     }));
   }
-
-  if (!hybrid) {
-    // Cute illustrated terrain details: waves, tiny trees, houses, boat, clouds, compass
-    ctx.save();
-    // Subtle coastal waves
-    ctx.strokeStyle = "rgba(116,177,204,0.45)";
-    ctx.lineWidth = 3;
-    for (let wi = 0; wi < 4; wi++) {
-      const wx = 780 + wi * 56, wy = 560 + (wi % 2) * 28;
-      ctx.beginPath(); ctx.arc(wx, wy, 14, Math.PI, 0); ctx.arc(wx + 28, wy, 14, Math.PI, 0); ctx.stroke();
-    }
-    // Tiny fluffy clouds
-    const drawCloud = (cx, cy, s) => {
-      ctx.fillStyle = "rgba(255,255,255,0.72)";
-      ctx.beginPath(); ctx.arc(cx, cy, 18 * s, 0, Math.PI * 2); ctx.arc(cx + 18 * s, cy - 6 * s, 22 * s, 0, Math.PI * 2); ctx.arc(cx + 38 * s, cy, 16 * s, 0, Math.PI * 2); ctx.fill();
-    };
-    drawCloud(820, 74, 0.9); drawCloud(65, 130, 0.72);
-    // Cute tiny trees scattered along hills
-    const drawTree = (tx, ty) => {
-      ctx.fillStyle = "#8a684a"; ctx.fillRect(tx - 3, ty, 6, 12);
-      ctx.fillStyle = "#87b57c"; ctx.beginPath(); ctx.arc(tx, ty - 6, 13, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#a3cc94"; ctx.beginPath(); ctx.arc(tx - 4, ty - 10, 6, 0, Math.PI * 2); ctx.fill();
-    };
-    [[130, 145], [160, 152], [440, 122], [472, 132], [720, 128], [940, 146], [85, 590], [116, 608], [965, 420]].forEach(([x, y]) => drawTree(x, y));
-    // Cute little red-roof cottage + tiny sailboat
-    const drawHouse = (hx, hy) => {
-      ctx.fillStyle = "#f9ecd6"; ctx.fillRect(hx - 13, hy, 26, 18);
-      ctx.strokeStyle = "#8a684a"; ctx.lineWidth = 2; ctx.strokeRect(hx - 13, hy, 26, 18);
-      ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(hx - 17, hy + 1); ctx.lineTo(hx, hy - 14); ctx.lineTo(hx + 17, hy + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#7a5b44"; ctx.fillRect(hx - 4, hy + 8, 8, 10);
-    };
-    drawHouse(265, 125); drawHouse(625, 120); drawHouse(915, 385);
-    // Sailboat in bottom-right water
-    ctx.fillStyle = "#b97a56"; ctx.beginPath(); ctx.moveTo(860, 610); ctx.lineTo(920, 610); ctx.lineTo(908, 625); ctx.lineTo(872, 625); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#fffdf9"; ctx.beginPath(); ctx.moveTo(889, 566); ctx.lineTo(889, 606); ctx.lineTo(916, 606); ctx.closePath(); ctx.fill();
-    // Cute mini compass rose bottom-left
-    ctx.fillStyle = "rgba(255,250,242,0.88)"; ctx.strokeStyle = "#c9ae8c"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(62, H - 56, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(62, H - 76); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#6c8c9c"; ctx.beginPath(); ctx.moveTo(62, H - 36); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#3d2c24"; ctx.font = "900 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", 62, H - 84);
-    ctx.restore();
-  }
-
-  // Gentle pin repulsion so close spots never stack on top of each other
-  const clampL = hybrid ? padL : padL - 20, clampR = hybrid ? W - padR : W - padR + 20;
-  const clampT = hybrid ? padT : padT - 10, clampB = hybrid ? H - padB : H - padB + 10;
-  const minPinDist = hybrid ? 92 : 76;
-  for (let pass = 0; pass < 26; pass++) {
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
-        const dist = Math.hypot(dx, dy) || 0.1;
-        if (dist < minPinDist) {
-          const push = (minPinDist - dist) / 2;
-          const nx = dist < 1 ? (j % 2 === 0 ? 1 : -1) : dx / dist;
-          const ny = dist < 1 ? (j % 2 === 0 ? -0.5 : 0.5) : dy / dist;
-          pts[i].x -= nx * push; pts[i].y -= ny * push;
-          pts[j].x += nx * push; pts[j].y += ny * push;
+  // Gentle pin repulsion only when pins would stack (keeps illustrated alignment otherwise)
+  if (!useXY) {
+    const minDist = 92;
+    for (let pass = 0; pass < 26; pass++) {
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
+          const dist = Math.hypot(dx, dy) || 0.1;
+          if (dist < minDist) {
+            const push = (minDist - dist) / 2;
+            const nx = dist < 1 ? (j % 2 === 0 ? 1 : -1) : dx / dist;
+            const ny = dist < 1 ? (j % 2 === 0 ? -0.5 : 0.5) : dy / dist;
+            pts[i].x -= nx * push; pts[i].y -= ny * push;
+            pts[j].x += nx * push; pts[j].y += ny * push;
+          }
         }
+        pts[i].x = Math.max(MAP.x + 60, Math.min(MAP.x + MAP.w - 60, pts[i].x));
+        pts[i].y = Math.max(MAP.y + 60, Math.min(MAP.y + MAP.h - 60, pts[i].y));
       }
-      pts[i].x = Math.max(clampL, Math.min(clampR, pts[i].x));
-      pts[i].y = Math.max(clampT, Math.min(clampB, pts[i].y));
     }
   }
 
-  // === Route: real road geometry (OSRM) when available, winding fallback otherwise ===
-  let roadLine = null;
+  // === Course line crawling along real road geometry ===
+  let road = null, roadLine = null;
   try {
-    if (hasGeo && places.length >= 2 && typeof cachedRoadRoute === "function") {
-      const road = cachedRoadRoute(places.map(p => [p.lat, p.lng]));
+    if (hasGeo && places.length >= 2 && geoProject && typeof cachedRoadRoute === "function") {
+      road = cachedRoadRoute(places.map(p => [p.lat, p.lng]));
       if (road && road.points && road.points.length >= 2) {
-        const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
-        const minLat = Math.min(...lats), maxLat = Math.max(...lats);
-        const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
-        const spanLat = Math.max(0.002, maxLat - minLat), spanLng = Math.max(0.002, maxLng - minLng);
-        roadLine = road.points.map(g => ({
-          x: Math.max(24, Math.min(W - 24, padL + ((g[1] - minLng) / spanLng) * (W - padL - padR))),
-          y: Math.max(120, Math.min(H - 110, padT + (1 - (g[0] - minLat) / spanLat) * (H - padT - padB)))
+        roadLine = road.points.map(g => geoProject(g));
+        if (useXY && road.legs && road.legs.length) {
+          roadLine = warpRoadToPins(roadLine, road.legs, pts, places.map(pl => geoProject([pl.lat, pl.lng])));
+        }
+        roadLine = roadLine.map(q => ({
+          x: Math.max(MAP.x + 8, Math.min(MAP.x + MAP.w - 8, q.x)),
+          y: Math.max(MAP.y + 8, Math.min(MAP.y + MAP.h - 8, q.y))
         }));
       }
     }
-  } catch (e) { roadLine = null; }
-  const routeSegs = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len;
-    const dir = (i % 2 === 0) ? 1 : -1; // alternating side bends -> winding trail
-    const bend = Math.min(52, Math.max(20, len * 0.17)) * dir;
-    const p1 = { x: Math.max(34, Math.min(W - 34, a.x + dx * 0.30 + nx * bend)), y: a.y + dy * 0.30 + ny * bend };
-    const p2 = { x: Math.max(34, Math.min(W - 34, a.x + dx * 0.70 - nx * bend * 0.55)), y: a.y + dy * 0.70 - ny * bend * 0.55 };
-    const minY = hybrid ? 124 : 60, maxY = hybrid ? H - 130 : H - 40;
-    p1.y = Math.max(minY, Math.min(maxY, p1.y));
-    p2.y = Math.max(minY, Math.min(maxY, p2.y));
-    routeSegs.push({ a, b, c1: p1, c2: p2 });
-  }
-  if (routeSegs.length) {
-    const tracePath = () => {
-      ctx.beginPath();
-      if (roadLine) {
-        roadLine.forEach((g, i) => { if (i === 0) ctx.moveTo(g.x, g.y); else ctx.lineTo(g.x, g.y); });
-      } else {
-        routeSegs.forEach((s, i) => {
-          if (i === 0) ctx.moveTo(s.a.x, s.a.y);
-          ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.b.x, s.b.y);
-        });
-      }
-    };
-    ctx.save();
-    ctx.lineCap = "round"; ctx.lineJoin = "round";
-    // Soft pale road halo underneath
-    ctx.strokeStyle = "#fff6e6";
-    ctx.globalAlpha = 0.94;
-    ctx.lineWidth = hybrid ? 17 : 14;
-    tracePath(); ctx.stroke();
-    // Coral dashed line on top
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = roadLine ? "#2563eb" : "#d96b4d";
-    ctx.lineWidth = hybrid ? 6 : 7;
-    ctx.setLineDash(roadLine ? [] : [14, 12]);
-    tracePath(); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-    // Direction arrows along the real road (or midpoint arrows on fallback curve)
+  } catch (e) { road = null; roadLine = null; }
+  const segPills = [];
+  const traceCourse = () => {
+    ctx.beginPath();
     if (roadLine) {
-      [0.25, 0.5, 0.75].forEach(frac => {
-        const i = Math.min(roadLine.length - 2, Math.max(0, Math.floor(roadLine.length * frac)));
-        const a = roadLine[i], b = roadLine[i + 1];
-        const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(ang);
-        ctx.fillStyle = "#1d4ed8"; ctx.strokeStyle = "#fff6e6"; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-11, -10); ctx.lineTo(-6, 0); ctx.lineTo(-11, 10); ctx.closePath();
-        ctx.fill(); ctx.stroke(); ctx.restore();
+      roadLine.forEach((g, i) => { if (i === 0) ctx.moveTo(g.x, g.y); else ctx.lineTo(g.x, g.y); });
+    } else {
+      // Fallback only until road data arrives: winding curve through the pins
+      pts.forEach((pt, i) => {
+        if (i === 0) { ctx.moveTo(pt.x, pt.y); return; }
+        const a = pts[i - 1];
+        const mx = (a.x + pt.x) / 2, my = (a.y + pt.y) / 2;
+        const dx = pt.x - a.x, dy = pt.y - a.y, len = Math.hypot(dx, dy) || 1;
+        const bend = Math.min(46, Math.max(16, len * 0.15)) * (i % 2 === 0 ? 1 : -1);
+        ctx.quadraticCurveTo(mx + (-dy / len) * bend, my + (dx / len) * bend, pt.x, pt.y);
       });
     }
-    (roadLine ? [] : routeSegs).forEach(s => {
-      const t = 0.5, u = 1 - t;
-      const px = u*u*u*s.a.x + 3*u*u*t*s.c1.x + 3*u*t*t*s.c2.x + t*t*t*s.b.x;
-      const py = u*u*u*s.a.y + 3*u*u*t*s.c1.y + 3*u*t*t*s.c2.y + t*t*t*s.b.y;
-      const tx = 3*u*u*(s.c1.x - s.a.x) + 6*u*t*(s.c2.x - s.c1.x) + 3*t*t*(s.b.x - s.c2.x);
-      const ty = 3*u*u*(s.c1.y - s.a.y) + 6*u*t*(s.c2.y - s.c1.y) + 3*t*t*(s.b.y - s.c2.y);
-      const ang = Math.atan2(ty, tx);
-      ctx.save();
-      ctx.translate(px, py); ctx.rotate(ang);
-      ctx.fillStyle = "#c24f32";
-      ctx.strokeStyle = "#fff6e6";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-11, -10); ctx.lineTo(-6, 0); ctx.lineTo(-11, 10); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
-    });
-  }
-
-  if (hybrid) {
-    // === Numbered cute pins + crisp pastel callout pills with leader lines ===
-    const dense = pts.length > 5; // many stops -> slightly smaller pins & pills so nothing collides
-    const pinR = dense ? 21 : 24, pillH = dense ? 32 : 34;
-    const pillFont = dense ? '700 16px "Pretendard", "Jua", sans-serif' : '700 18px "Pretendard", "Jua", sans-serif';
-    const headerBottom = 116, barTop = H - 104;
-    ctx.font = pillFont;
-    const items = pts.map((pt, idx) => {
-      const rawName = String(pt.p.name || "");
-      const prefix = idx === 0 ? "출발 · " : (idx + 1) + ". ";
-      const label = truncateCanvasText(ctx, prefix + rawName, 300);
-      const tw = ctx.measureText(label).width + 28;
-      return { pt, idx, label, tw };
-    });
-    const placedPills = [];
-    const overlapArea = (a, b) => {
-      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      return (w > 0 && h > 0) ? w * h : 0;
-    };
-    items.forEach((it) => {
-      const { pt, idx, label, tw } = it;
-      const cands = [];
-      const push = (ax, ay) => {
-        const lx = Math.max(16, Math.min(W - 16 - tw, Math.round(pt.x + ax)));
-        const ly = Math.max(headerBottom, Math.min(barTop - pillH - 4, Math.round(pt.y + ay)));
-        if (!cands.some(c => c.x === lx && c.y === ly)) cands.push({ x: lx, y: ly });
-      };
-      const above = -pinR - pillH - 14, below = pinR + 14;
-      if (idx % 2 === 0) { push(-tw / 2, above); push(-tw / 2, below); }
-      else { push(-tw / 2, below); push(-tw / 2, above); }
-      push(-(tw + pinR + 12), -pillH / 2);
-      push(pinR + 12, -pillH / 2);
-      push(-(tw + pinR + 10), above + 4);
-      push(pinR + 10, above + 4);
-      push(-(tw + pinR + 10), below - 4);
-      push(pinR + 10, below - 4);
-      push(-(tw + 8), above - 4); push(-(tw + 8), below + 4);
-      push(8, above - 4); push(8, below + 4);
-      [-40, 40, -80, 80, -120, 120].forEach(dy => push(-tw / 2, above + dy));
-      const scoreOf = c => {
-        const r = { x: c.x, y: c.y, w: tw, h: pillH };
-        let sc = 0;
-        placedPills.forEach(p => { sc += overlapArea(r, p) * 4; });
-        pts.forEach(q => { sc += overlapArea(r, { x: q.x - pinR - 3, y: q.y - pinR - 3, w: pinR * 2 + 6, h: pinR * 2 + 6 }) * 2; });
-        return sc;
-      };
-      let chosen = cands[0], bestScore = Infinity;
-      cands.forEach(c => { const sc = scoreOf(c); if (sc < bestScore) { bestScore = sc; chosen = c; } });
-      placedPills.push({ x: chosen.x, y: chosen.y, w: tw, h: pillH, label, pt, idx });
-    });
-    // leader lines (drawn under pins & pills)
-    placedPills.forEach(pl => {
-      const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
-      const ex = Math.max(pl.x + 12, Math.min(pl.x + pl.w - 12, pl.pt.x));
-      const ey = Math.max(pl.y + 6, Math.min(pl.y + pl.h - 6, pl.pt.y));
-      if (Math.hypot(ex - pl.pt.x, ey - pl.pt.y) < 2) return;
-      ctx.save();
-      ctx.strokeStyle = color; ctx.globalAlpha = 0.72; ctx.lineWidth = 2.5; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(pl.pt.x, pl.pt.y); ctx.lineTo(ex, ey); ctx.stroke();
-      ctx.restore();
-    });
-    // pins
-    pts.forEach((pt, idx) => {
-      const color = idx === 0 ? "#2f6f68" : (CAT_COLOR[pt.p.cat] || "#d96b4d");
-      ctx.fillStyle = "rgba(61,44,36,0.18)";
-      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 25, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
-      ctx.fillStyle = "#fff";
-      ctx.font = (dense ? '800 19px' : '800 22px') + ' "Pretendard", sans-serif';
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
-    });
-    // crisp pastel white/cream callout pills
-    placedPills.forEach(pl => {
-      const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
-      ctx.save();
-      ctx.fillStyle = "rgba(61,44,36,0.15)";
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(pl.x + 1, pl.y + 3, pl.w, pl.h, 13); else ctx.rect(pl.x + 1, pl.y + 3, pl.w, pl.h);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255,252,246,0.97)";
-      ctx.strokeStyle = mixHexWithWhite(color, 0.42);
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 13); else ctx.rect(pl.x, pl.y, pl.w, pl.h);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = "#3d2c24";
-      ctx.font = pillFont;
-      ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.fillText(pl.label, pl.x + 14, pl.y + pl.h / 2 + 1);
-      ctx.restore();
-    });
-
-    // === Clean 3-column mini bottom bar: [선택 코스] · [이동·기간] · [꿀팁] ===
-    const barX = 22, barY = H - 100, barW = W - 44, barH = 82;
+  };
+  if (pts.length >= 2) {
     ctx.save();
-    ctx.fillStyle = "rgba(255,250,243,0.94)";
-    ctx.strokeStyle = "#e6cfa8";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(barX, barY, barW, barH, 16); else ctx.rect(barX, barY, barW, barH);
-    ctx.fill(); ctx.stroke();
-    const colGap = 16, padX = 18;
-    const colW = (barW - padX * 2 - colGap * 2) / 3;
-    const course = pts.map((pt, i) => (i + 1) + " " + String(pt.p.name || "").replace(/\s*·\s*/g, " ")).join(" → ");
-    const moveParts = [];
-    if (brief && brief.transport) moveParts.push(brief.transport);
-    if (brief && brief.startPoint) moveParts.push("출발 " + brief.startPoint);
-    if (brief && brief.days) moveParts.push(brief.days);
-    if (brief && brief.who) moveParts.push(brief.who);
-    const tips = [];
-    if (brief && brief.vibes && brief.vibes.length) tips.push("취향 " + brief.vibes.join("·"));
-    if (dayNum > 0) tips.push(dayNum + "일차 " + places.length + "곳 코스");
-    if (places.length >= 5) tips.push("하루 5곳 넘으면 동선 짧게");
-    else if (places.length >= 2) tips.push("핀 번호 순서대로 따라가기");
-    else tips.push("핀을 더 담으면 코스 완성");
-    if (getTotalDays() > 1) tips.push("일차 탭으로 나눠 보기");
-    const cols = [
-      { head: "[선택 코스]", color: "#b5503a", body: course || "아직 담긴 장소가 없어" },
-      { head: "[이동·기간]", color: "#9a6b12", body: moveParts.length ? moveParts.join(" · ") : ("총 " + places.length + "곳 · " + (dayNum > 0 ? dayNum + "일차" : "전체 일정")) },
-      { head: "[꿀팁]", color: "#2f6f8e", body: tips.join(" · ") }
-    ];
-    cols.forEach((col, i) => {
-      const cx = barX + padX + i * (colW + colGap);
-      if (i > 0) {
-        ctx.strokeStyle = "#eadbc6"; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(cx - colGap / 2, barY + 12); ctx.lineTo(cx - colGap / 2, barY + barH - 12); ctx.stroke();
-      }
-      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = col.color;
-      ctx.font = '800 15px "Pretendard", sans-serif';
-      ctx.fillText(col.head, cx, barY + 25);
-      ctx.fillStyle = "#3d2c24";
-      ctx.font = '700 14px "Pretendard", sans-serif';
-      const lines = wrapCanvasText(ctx, col.body, colW - 4, 2);
-      lines.forEach((ln, li) => ctx.fillText(ln, cx, barY + 46 + li * 20));
-    });
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(255,246,230,0.94)";
+    ctx.lineWidth = 17;
+    traceCourse(); ctx.stroke();
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = 7;
+    ctx.setLineDash(style.dash);
+    traceCourse(); ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
-    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    return;
+    // Direction arrows along the course
+    const arrowAt = (x, y, ang) => {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+      ctx.fillStyle = style.color; ctx.strokeStyle = "#fff6e6"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-12, -11); ctx.lineTo(-6, 0); ctx.lineTo(-12, 11); ctx.closePath();
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    };
+    if (roadLine) {
+      [0.22, 0.45, 0.68, 0.88].forEach(frac => {
+        const i = Math.min(roadLine.length - 2, Math.max(0, Math.floor(roadLine.length * frac)));
+        const a = roadLine[i], b = roadLine[i + 1];
+        arrowAt(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x));
+      });
+    } else {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        arrowAt((a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x));
+      }
+    }
+    // Segment pill labels collected here, drawn after place labels (below)
+    if (roadLine && road && road.legs && road.legs.length) {
+      const mids = legMidpoints(roadLine, road.legs, (a, b) => Math.hypot(b.x - a.x, b.y - a.y));
+      ctx.font = '800 21px "Pretendard", sans-serif';
+      mids.forEach((m, i) => {
+        const txt = segLabelText(style, road.legs[i]);
+        if (!txt || !m) return;
+        const tw = ctx.measureText(txt).width + 30, th = 36;
+        segPills.push({
+          txt, tw, th,
+          x: Math.max(MAP.x + 8, Math.min(MAP.x + MAP.w - tw - 8, m.x - tw / 2)),
+          y: Math.max(MAP.y + 8, Math.min(MAP.y + MAP.h - th - 8, m.y - th / 2 - 30))
+        });
+      });
+    }
   }
 
-  // Numbered cute pins + non-overlapping pill labels (plain canvas fallback)
-  const placedLabels = [];
+  // === Place speech-bubble labels (all places, leader line + endpoint dot) ===
+  const dense = pts.length > 6;
+  const pinR = dense ? 22 : 26;
+  const labelItems = pts.map((pt, idx) => {
+    const lines = placeCalloutLines(pt.p, idx);
+    ctx.font = '800 ' + (dense ? 22 : 25) + 'px "Pretendard", sans-serif';
+    const title = fit(lines.title, 400);
+    const tw1 = ctx.measureText(title).width;
+    ctx.font = '600 ' + (dense ? 18 : 20) + 'px "Pretendard", sans-serif';
+    const sub = lines.sub ? fit(lines.sub, 400) : "";
+    const tw2 = sub ? ctx.measureText(sub).width : 0;
+    return { pt, idx, title, sub, w: Math.max(tw1, tw2) + 36, h: sub ? 78 : 52 };
+  });
+  const placed = [];
+  const overlap = (a, b) => {
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return (w > 0 && h > 0) ? w * h : 0;
+  };
+  labelItems.forEach(it => {
+    const { pt, w, h } = it;
+    const cands = [];
+    const push = (x, y) => {
+      const cx = Math.max(MAP.x + 10, Math.min(MAP.x + MAP.w - w - 10, Math.round(x)));
+      const cy = Math.max(MAP.y + 10, Math.min(MAP.y + MAP.h - h - 10, Math.round(y)));
+      if (!cands.some(c => c.x === cx && c.y === cy)) cands.push({ x: cx, y: cy });
+    };
+    const above = pt.y - pinR - h - 26, below = pt.y + pinR + 26;
+    if (it.idx % 2 === 0) { push(pt.x - w / 2, above); push(pt.x - w / 2, below); }
+    else { push(pt.x - w / 2, below); push(pt.x - w / 2, above); }
+    push(pt.x - w - pinR - 22, pt.y - h / 2);
+    push(pt.x + pinR + 22, pt.y - h / 2);
+    push(pt.x - w - 14, above); push(pt.x + 14, above);
+    push(pt.x - w - 14, below); push(pt.x + 14, below);
+    [-70, 70, -140, 140].forEach(dy => push(pt.x - w / 2, above + dy));
+    let chosen = cands[0], best = Infinity;
+    cands.forEach(c => {
+      const r = { x: c.x, y: c.y, w, h };
+      let sc = 0;
+      placed.forEach(pl => { sc += overlap(r, pl) * 4; });
+      pts.forEach(q => { sc += overlap(r, { x: q.x - pinR - 4, y: q.y - pinR - 4, w: pinR * 2 + 8, h: pinR * 2 + 8 }) * 2; });
+      sc += Math.hypot(c.x + w / 2 - pt.x, c.y + h / 2 - pt.y) * 0.6;
+      if (sc < best) { best = sc; chosen = c; }
+    });
+    placed.push(Object.assign({}, it, chosen));
+  });
+  // leader lines under pins/labels
+  placed.forEach(pl => {
+    const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
+    const ex = Math.max(pl.x + 16, Math.min(pl.x + pl.w - 16, pl.pt.x));
+    const ey = Math.max(pl.y + 10, Math.min(pl.y + pl.h - 10, pl.pt.y));
+    ctx.save();
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.8; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(pl.pt.x, pl.pt.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.restore();
+  });
+  // numbered pins
   pts.forEach((pt, idx) => {
     const color = idx === 0 ? "#2f6f68" : (CAT_COLOR[pt.p.cat] || "#d96b4d");
-    ctx.fillStyle = color; ctx.strokeStyle = "#fff"; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.font = "800 24px sans-serif";
+    ctx.fillStyle = "rgba(61,44,36,0.18)";
+    ctx.beginPath(); ctx.ellipse(pt.x, pt.y + pinR + 4, pinR * 0.8, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = '800 ' + (dense ? 22 : 26) + 'px "Pretendard", sans-serif';
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
-
-    const title = (idx === 0 ? "★ " : "") + pt.p.name;
-    const sub = pt.p.area || CAT_LABEL[pt.p.cat] || "";
-    ctx.font = "800 25px sans-serif";
-    const tw = Math.min(430, Math.max(ctx.measureText(title).width, ctx.measureText(sub).width * 0.82) + 36);
-    const bh = sub ? 76 : 50;
-    let bx = Math.max(MAP.x + 14, Math.min(MAP.x + MAP.w - 14 - tw, pt.x - tw / 2));
-    let by = pt.y - bh - 78;
-    if (by < MAP.y + 16) by = pt.y + 92;
-    for (let t = 0; t < 12; t++) {
-      const hit = placed.some(r => bx < r.x + r.w + 8 && bx + tw + 8 > r.x && by < r.y + r.h + 8 && by + bh + 8 > r.y)
-        || pts.some(q => q.x > bx - 34 && q.x < bx + tw + 34 && q.y > by - 34 && q.y < by + bh + 34);
-      if (!hit) break;
-      by += (by < pt.y ? -84 : 84);
-      if (by < MAP.y + 16) by = pt.y + 92 + t * 20;
-      if (by + bh > MAP.y + MAP.h - 16) by = pt.y - bh - 78 - t * 20;
-    }
-    by = Math.max(MAP.y + 16, Math.min(MAP.y + MAP.h - 16 - bh, by));
-    placed.push({ x: bx, y: by, w: tw, h: bh });
-    ctx.strokeStyle = color; ctx.lineWidth = 3.5;
-    ctx.beginPath(); ctx.moveTo(bx + tw / 2, by + (by < pt.y ? bh : 0)); ctx.lineTo(pt.x, pt.y - 24); ctx.stroke();
-    ctx.fillStyle = "rgba(255,253,249,0.96)"; rr(bx, by, tw, bh, 16); ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 3; rr(bx, by, tw, bh, 16); ctx.stroke();
-    ctx.fillStyle = "#3d2c24"; ctx.font = "800 25px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(fit(title, tw - 28), bx + tw / 2, by + (sub ? 27 : bh / 2 + 1));
-    if (sub) {
-      ctx.fillStyle = "#6f6457"; ctx.font = "600 20px sans-serif";
-      ctx.fillText(fit(sub, tw - 28), bx + tw / 2, by + 56);
-    }
   });
+  // labels on top
+  placed.forEach(pl => {
+    const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
+    ctx.save();
+    ctx.fillStyle = "rgba(61,44,36,0.14)";
+    rr(pl.x + 2, pl.y + 4, pl.w, pl.h, 15); ctx.fill();
+    ctx.fillStyle = "rgba(255,252,246,0.97)";
+    rr(pl.x, pl.y, pl.w, pl.h, 15); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 3;
+    rr(pl.x, pl.y, pl.w, pl.h, 15); ctx.stroke();
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#3d2c24";
+    ctx.font = '800 ' + (dense ? 22 : 25) + 'px "Pretendard", sans-serif';
+    ctx.fillText(pl.title, pl.x + 18, pl.y + (pl.sub ? 33 : pl.h / 2 + 9));
+    if (pl.sub) {
+      ctx.fillStyle = "#6f6457";
+      ctx.font = '600 ' + (dense ? 18 : 20) + 'px "Pretendard", sans-serif';
+      ctx.fillText(pl.sub, pl.x + 18, pl.y + 62);
+    }
+    ctx.restore();
+  });
+  // segment pills on top of labels
+  ctx.font = '800 21px "Pretendard", sans-serif';
+  segPills.forEach(sp => {
+    ctx.fillStyle = style.color;
+    rr(sp.x, sp.y, sp.tw, sp.th, 18); ctx.fill();
+    ctx.strokeStyle = "rgba(255,253,249,0.95)"; ctx.lineWidth = 2.5;
+    rr(sp.x, sp.y, sp.tw, sp.th, 18); ctx.stroke();
+    ctx.fillStyle = "#fffdf9";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(sp.txt, sp.x + sp.tw / 2, sp.y + sp.th / 2 + 1);
+  });
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   ctx.restore();
-  ctx.strokeStyle = "#d8bf9e"; ctx.lineWidth = 3; rr(MAP.x, MAP.y, MAP.w, MAP.h, 26); ctx.stroke();
+  ctx.strokeStyle = "#d8bf9e"; ctx.lineWidth = 3;
+  rr(MAP.x, MAP.y, MAP.w, MAP.h, 26); ctx.stroke();
 
-  // bottom boxes: food / shops / essential check (from actual route + brief)
+  // === Bottom info boxes (existing data only) ===
   const byCat = cats => places.filter(p => cats.includes(p.cat)).map(p => p.name);
-  const food = byCat(["market"]);
-  const shops = byCat(["near"]);
+  const courseLines = [];
+  for (let i = 0; i < places.length; i += 2) {
+    courseLines.push(places.slice(i, i + 2).map((p, j) => (i + j + 1) + " " + p.name).join(" → "));
+  }
+  const foodShops = byCat(["market"]).concat(byCat(["near"]));
   const checks = [];
   if (brief && brief.transport) checks.push("이동: " + brief.transport + (brief.startPoint ? " · 출발 " + brief.startPoint : ""));
   if (brief && brief.days) checks.push("일정: " + brief.days + (brief.who ? " · " + brief.who : ""));
+  if (road && road.distance) checks.push("코스 거리 약 " + (road.distance / 1000).toFixed(1) + "km" + (road.duration ? " · " + style.label + " " + fmtMins(road.duration) : ""));
   checks.push("번호 순서대로 이동 · 총 " + places.length + "곳");
   checks.push("영업시간·휴무는 가기 전 한 번 더 확인");
   const boxes = [
-    { title: "[먹거리] 음식점·카페", color: "#c7432f", bg: "#fdf0ec", lines: food.length ? food : ["경로에 음식점을 담으면 여기 정리돼"] },
-    { title: "[상가] 쇼핑·주변 상가", color: "#a9741f", bg: "#fdf6e3", lines: shops.length ? shops : byCat(["visit"]).slice(0, 3).length ? byCat(["visit"]).slice(0, 3) : ["경로에 상가를 담으면 여기 정리돼"] },
-    { title: "[필수] 체크", color: "#2563eb", bg: "#eef3fd", lines: checks },
+    { title: "[선택 코스]", color: "#c7432f", bg: "#fdf0ec", lines: courseLines },
+    { title: "[먹거리·상가]", color: "#a9741f", bg: "#fdf6e3", lines: foodShops.length ? foodShops : ["경로에 음식점·상가를 담으면 여기 정리돼"] },
+    { title: "[필수 체크]", color: "#2563eb", bg: "#eef3fd", lines: checks }
   ];
-  const boxY = MAP.y + MAP.h + 22, boxH = H - boxY - 30, boxW = (W - 72 - 24) / 3;
+  const boxY = MAP.y + MAP.h + 22, boxH = H - boxY - 28, boxW = (W - 72 - 24) / 3;
   boxes.forEach((box, i) => {
     const x = 36 + i * (boxW + 12);
     ctx.fillStyle = box.bg; rr(x, boxY, boxW, boxH, 16); ctx.fill();
     ctx.strokeStyle = box.color; ctx.lineWidth = 2.5; rr(x, boxY, boxW, boxH, 16); ctx.stroke();
-    ctx.fillStyle = "#3d2c24"; ctx.font = "800 25px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    ctx.fillText(fit(box.title, boxW - 36), x + 20, boxY + 42);
-    ctx.font = "600 22px sans-serif"; ctx.fillStyle = "#4f4238";
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#3d2c24";
+    ctx.font = '800 26px "Pretendard", sans-serif';
+    ctx.fillText(fit(box.title, boxW - 40), x + 22, boxY + 44);
+    ctx.font = '600 22px "Pretendard", sans-serif';
+    ctx.fillStyle = "#4f4238";
     box.lines.slice(0, 4).forEach((line, li) => {
-      ctx.fillText(fit("· " + line, boxW - 36), x + 20, boxY + 82 + li * 34);
+      ctx.fillText(fit("· " + line, boxW - 40), x + 22, boxY + 86 + li * 36);
     });
   });
 }
@@ -3112,8 +3189,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
   const msg = document.getElementById("shareMsg");
   const brief = loadTripBrief();
-  const bgUrl = findCityWatercolorBg(city.label);
-  const presetMapUrl = findPresetWatercolorMap(city.label);
+  const bgUrl = finishedBgUrl(city);
   const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
   const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
   const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
@@ -3121,7 +3197,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     // 1) Dynamic Hybrid Watercolor Map (부산 · 후쿠오카 · 오사카):
     //    clean text-free watercolor illustration + the user's real registered pins, real-road route & day tabs
     await roadRouteForPlaces(routePlaces);
-    drawInstantHanddrawnMap(city, routePlaces, brief, 0, bgImg);
+    drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter, bgImg);
     const cv = document.getElementById("hdCanvas");
     if (cv) {
       try {
@@ -3131,21 +3207,10 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
         list.unshift({ id: nid, title: title + " · 수채화 완성본", img: dataUrl });
         saveSavedHdMaps(list);
         renderSavedHdMaps();
-        openHdLightbox(dataUrl, title + " · 수채화 완성본", nid, { cityId: city.id, baseTitle: title + " · 수채화 완성본", day: 0 });
+        openHdLightbox(dataUrl, title + " · 수채화 완성본", nid, { cityId: city.id, baseTitle: title + " · 수채화 완성본", day: activeDayFilter });
         playMeow();
       } catch (e) {}
     }
-  } else if (presetMapUrl) {
-    // 2) Preset static watercolor map (시모노세키 등)
-    const nid = "hd_" + Date.now();
-    try {
-      const list = loadSavedHdMaps();
-      list.unshift({ id: nid, title: title + " · 수채화 완성본", img: presetMapUrl });
-      saveSavedHdMaps(list);
-      renderSavedHdMaps();
-    } catch (e) {}
-    openHdLightbox(presetMapUrl, title + " · 수채화 완성본", nid);
-    playMeow();
   } else {
     await roadRouteForPlaces(routePlaces);
     // 3) Plain Canvas hand-drawn fallback for cities without a watercolor bg yet
@@ -3251,7 +3316,7 @@ async function selectHdLightboxDay(day) {
   }
   if (img) img.style.display = "";
   if (empty) empty.style.display = "none";
-  const bgUrl = findCityWatercolorBg(city.label);
+  const bgUrl = finishedBgUrl(city);
   const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
   drawInstantHanddrawnMap(city, places, loadTripBrief(), day, bgImg);
   const cv = document.getElementById("hdCanvas");
@@ -3345,7 +3410,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
       .map(id => getPlace(id)).filter(Boolean);
     if (!places.length) return;
     await roadRouteForPlaces(places);
-    const bgUrl = findCityWatercolorBg(city.label);
+    const bgUrl = finishedBgUrl(city);
     const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
     drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
     const cv = document.getElementById("hdCanvas");
@@ -3412,7 +3477,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
     let bgImg = null;
     if (places.length) {
       await roadRouteForPlaces(places);
-      const bgUrl = findCityWatercolorBg(city.label);
+      const bgUrl = finishedBgUrl(city);
       bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
       drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
     }
