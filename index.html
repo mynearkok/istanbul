@@ -2886,6 +2886,24 @@ function guessGateway(dest, trans) {
     }
     const transEl = document.querySelector("#tsTransChips .ts-chip.active");
     const transport = transEl ? transEl.dataset.trans : "";
+    const gwOpts = getGatewayOptions(dest, transport);
+    if (gwOpts.length >= 2 && !userEditedStart) {
+      renderGatewayChips(gwOpts, "");
+      if (gwChipsBox) {
+        gwChipsBox.style.padding = "8px";
+        gwChipsBox.style.borderRadius = "12px";
+        gwChipsBox.style.border = "2px solid #d96b4d";
+        gwChipsBox.style.background = "#fff4eb";
+        gwChipsBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      msg.textContent = "잠깐! " + dest + "는 내리는 곳이 여러 곳이야 (" + gwOpts.join(" / ") + "). 위에서 먼저 골라 줘!";
+      return;
+    }
+    if (gwChipsBox) {
+      gwChipsBox.style.padding = "";
+      gwChipsBox.style.border = "";
+      gwChipsBox.style.background = "";
+    }
     const startPoint = startInput.value.trim() || guessGateway(dest, transport);
     const vibeEls = Array.from(document.querySelectorAll("#tsVibeChips .ts-chip.active"));
     const vibes = vibeEls.map(el => el.dataset.vibe);
