@@ -928,7 +928,7 @@
   </section>
   <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:flex-start;flex-direction:column;padding:72px 16px 16px;box-sizing:border-box;overflow-y:auto;">
     <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:fixed;top:12px;right:12px;z-index:10003;width:56px;height:56px;min-width:56px;min-height:56px;border-radius:999px;border:2px solid rgba(61,44,36,.25);background:#fffaf4;color:#3d2c24;font-size:28px;line-height:1;font-weight:900;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;">×</button>
-    <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;">완성~! 🎉</div>
+    <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;"></div>
     <div id="hdLbDayTabs" style="display:none;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center;"></div>
     <div id="hdLbViewport" style="position:relative;z-index:1;width:min(100%,1080px);overflow:hidden;touch-action:pan-y;">
       <div id="hdLbTrack" style="display:flex;transition:transform .38s cubic-bezier(.22,1,.36,1);">
@@ -4833,7 +4833,7 @@ async function selectHdLightboxDay(day) {
     if (viewport) viewport.style.display = "none";
     if (pageNav) pageNav.style.display = "none";
     if (empty) empty.style.display = "block";
-    if (ttl) ttl.textContent = hdLbDynamic.baseTitle + suffix;
+    if (ttl) ttl.textContent = savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱";
     return;
   }
   if (viewport) viewport.style.display = "";
@@ -4849,7 +4849,7 @@ async function selectHdLightboxDay(day) {
     hdLbPageCount = 2;
     if (pageNav) pageNav.style.display = "flex";
     setHdLbPage(hdLbPage);
-    if (ttl) { ttl.style.transition = "none"; ttl.textContent = hdLbDynamic.baseTitle + suffix; ttl.style.opacity = "1"; }
+    if (ttl) { ttl.style.transition = "none"; ttl.textContent = savedMapRegionName({ title: hdLbDynamic.baseTitle }) + suffix + " 🐱"; ttl.style.opacity = "1"; }
     if (activeLightboxId) {
       const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, realImg: pair.realUrl, title: hdLbDynamic.baseTitle + suffix }) : x);
       saveSavedHdMaps(list);
@@ -4879,9 +4879,11 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   setHdLbPage(0);
   const empty = document.getElementById("hdLbEmptyNotice");
   if (empty) empty.style.display = "none";
-  if (ttl) ttl.textContent = titleText || "";
+  const mapNameOnly = savedMapRegionName({ title: titleText || "" }) + " 🐱";
+  if (ttl) ttl.textContent = mapNameOnly;
+  if (toast) toast.textContent = mapNameOnly;
   renderHdLbDayTabs();
-  // Stage 1: hide map first so big "완성~!" shines alone in the center!
+  // Stage 1: hide map first so big map name shines alone in the center!
   if (viewport) { viewport.style.transition = "none"; viewport.style.opacity = "0"; viewport.style.transform = "scale(.88)"; }
   img.style.opacity = "1"; img.style.transform = "scale(1)";
   if (ttl) { ttl.style.transition = "none"; ttl.style.opacity = "0"; }
@@ -4894,7 +4896,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
     toast.style.transition = "opacity .35s ease,transform .45s cubic-bezier(.22,1.5,.36,1)";
     toast.style.opacity = "1";
     toast.style.transform = "translate(-50%,-50%) scale(1.12)";
-    // Stage 2: after 1.15s fade out "완성~!" and reveal the watercolor map big!
+    // Stage 2: after 1.15s fade out map name and reveal the watercolor map big!
     setTimeout(() => {
       toast.style.transition = "opacity .35s ease,transform .35s ease";
       toast.style.opacity = "0";
