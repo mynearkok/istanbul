@@ -2105,6 +2105,11 @@ function renderDetail() {
     + '<div class="detail-btns">'
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
     + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
+    + (inRoute && routeIds.length > 1
+      ? '<button type="button" id="detailMoveFirst" class="btn-outline">1번으로</button>'
+        + '<button type="button" id="detailMoveUp" class="btn-outline"' + (rIdx === 0 ? ' disabled style="opacity:.4"' : '') + '>▲ 앞</button>'
+        + '<button type="button" id="detailMoveDown" class="btn-outline"' + (rIdx === routeIds.length - 1 ? ' disabled style="opacity:.4"' : '') + '>▼ 뒤</button>'
+      : '')
     + '<a class="btn-outline" href="' + blogUrl + '" target="_blank" rel="noopener">블로그 후기</a>'
     + '<a class="btn-outline" href="' + naverMapUrl + '" target="_blank" rel="noopener">네이버 지도</a>'
     + '<a id="googleReviewLink" data-pid="' + escapeHtml(p.id) + '" class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글 리뷰·지도</a>'
@@ -2129,6 +2134,37 @@ function renderDetail() {
   }
 
   document.getElementById("toggleRouteBtn").addEventListener("click", () => toggleRoute(p.id));
+  const moveFirstBtn = document.getElementById("detailMoveFirst");
+  if (moveFirstBtn) {
+    moveFirstBtn.addEventListener("click", () => {
+      const idx = routeIds.indexOf(p.id);
+      if (idx <= 0) return;
+      routeIds.splice(idx, 1);
+      routeIds.unshift(p.id);
+      saveRoute(getCity().id, routeIds);
+      renderAll();
+    });
+  }
+  const moveUpBtn = document.getElementById("detailMoveUp");
+  if (moveUpBtn) {
+    moveUpBtn.addEventListener("click", () => {
+      const idx = routeIds.indexOf(p.id);
+      if (idx <= 0) return;
+      const tmp = routeIds[idx - 1]; routeIds[idx - 1] = routeIds[idx]; routeIds[idx] = tmp;
+      saveRoute(getCity().id, routeIds);
+      renderAll();
+    });
+  }
+  const moveDownBtn = document.getElementById("detailMoveDown");
+  if (moveDownBtn) {
+    moveDownBtn.addEventListener("click", () => {
+      const idx = routeIds.indexOf(p.id);
+      if (idx < 0 || idx >= routeIds.length - 1) return;
+      const tmp = routeIds[idx + 1]; routeIds[idx + 1] = routeIds[idx]; routeIds[idx] = tmp;
+      saveRoute(getCity().id, routeIds);
+      renderAll();
+    });
+  }
   const delBtn = document.getElementById("deleteCustomBtn");
   if (delBtn) {
     delBtn.addEventListener("click", () => {
