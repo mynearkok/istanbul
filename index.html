@@ -1718,15 +1718,15 @@ function userDescEditorHtml(place) {
     ["near", "pin-near.png", "상가"]
   ].map(([k, img, lbl]) => {
     const active = curCat === k;
-    return '<button type="button" class="ud-cat-btn' + (active ? ' active' : '') + '" data-ud-cat="' + k + '" style="flex:1 0 34px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 1px;border-radius:8px;border:' + (active ? '2px solid #d96b4d;background:#fff4eb' : '1px solid #e2d1be;background:#fff') + ';cursor:pointer;">'
-      + '<img src="' + img + '" alt="' + lbl + '" style="width:20px;height:20px;object-fit:contain;">'
+    return '<button type="button" class="ud-cat-btn' + (active ? ' active' : '') + '" data-ud-cat="' + k + '" style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border-radius:8px;border:' + (active ? '2px solid #d96b4d;background:#fff4eb' : '1px solid #e2d1be;background:#fff') + ';cursor:pointer;">'
+      + '<img src="' + img + '" alt="' + lbl + '" style="width:19px;height:19px;object-fit:contain;">'
       + '<span style="font-size:9px;font-weight:800;color:#5a4335;line-height:1;">' + lbl + '</span></button>';
   }).join("");
   return '<div class="user-desc-box" style="display:flex;flex-direction:column;gap:5px;">'
     + '<input type="text" class="user-name-input" maxlength="40" value="' + escapeHtml(showName) + '" placeholder="장소 이름 (예: 단골 식당, 노을 카페)" aria-label="장소 이름 입력" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:1px solid #d9b89c;background:rgba(255,253,249,0.96);color:#2c2620;font-family:inherit;font-size:12px;font-weight:800;">'
     + '<textarea class="user-desc-input" rows="2" maxlength="500" placeholder="설명·메모 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력" style="min-height:38px;padding:6px 8px;">'
     + escapeHtml(getUserDesc(place)) + '</textarea>'
-    + '<div class="ud-cat-row" style="display:flex;gap:4px;overflow-x:auto;padding-bottom:1px;">' + catOpts + '</div>'
+    + '<div class="ud-cat-row" style="display:flex;gap:3px;width:100%;">' + catOpts + '</div>'
     + '<div class="user-desc-row"><button type="button" class="user-desc-save">저장</button>'
     + '<span class="user-desc-msg" role="status"></span></div></div>';
 }
@@ -1776,10 +1776,22 @@ function bindUserDescEditor(root, place) {
         if (pickedCat) targetAuto.cat = pickedCat;
       }
     }
-    if (msg) msg.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해";
+    // Ensure saving from the callout puts/moves the place into the active day route!
+    const cityId = getCity().id;
+    if (routeIds.indexOf(place.id) < 0) {
+      routeIds.push(place.id);
+      saveRoute(cityId, routeIds);
+    }
+    if (activeDayFilter >= 1) {
+      const dmSave = loadDayMap(cityId);
+      dmSave[place.id] = activeDayFilter;
+      saveDayMap(cityId, dmSave);
+    }
+    const dayHint = activeDayFilter >= 1 ? (activeDayFilter + "일차에 ") : "";
+    if (msg) msg.textContent = ok ? (dayHint + "저장됐어 ✓") : "저장 공간이 부족해";
     // Refresh pins, callout, quick bar & directory without resetting zoom/pan.
     renderAll(true);
-    document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해"; });
+    document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? (dayHint + "저장됐어 ✓") : "저장 공간이 부족해"; });
   });
 }
 
