@@ -713,17 +713,18 @@
         구글맵으로 한 번에 길찾기
       </a>
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
-      <button type="button" id="requestMapBtn" class="request-btn">손그림 지도 제작 요청하기</button>
+      <button type="button" id="requestMapBtn" class="request-btn">🗺️ 지도 확인 후 그림지도로 변환하기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
       <div id="handdrawnPreviewCard" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:2px solid #f0cba8;">
         <div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">🗺️ 내 손그림 경로 지도 미리보기</div>
         <canvas id="hdCanvas" width="1080" height="720" style="width:100%;height:auto;border-radius:12px;display:block;border:1px solid #ead8c6;"></canvas>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px;">
-          <button type="button" id="hdSaveBtn" style="padding:10px 6px;border:0;border-radius:11px;background:#d96b4d;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">💾 저장</button>
+          <button type="button" id="hdSaveBtn" style="padding:10px 6px;border:0;border-radius:11px;background:#d96b4d;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">💾 앱에 저장</button>
           <button type="button" id="hdEditBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff;color:#3d2c24;font-size:12.5px;font-weight:800;cursor:pointer;">✏️ 수정</button>
           <button type="button" id="hdAddBtn" style="padding:10px 6px;border:1px solid #d9b89c;border-radius:11px;background:#fff3e6;color:#c26a2b;font-size:12.5px;font-weight:800;cursor:pointer;">＋ 추가</button>
         </div>
       </div>
+      <div id="savedHdMapsWrap" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:1.5px solid #e6cfa8;"></div>
       <p class="cost-note">구글 지도(접속 언어 자동) + 손그림 지도 6곳 · 일일 무료 한도 내 0원</p>
     </aside>
   </div>
@@ -2390,6 +2391,26 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
     }));
   }
 
+  // Gentle pin repulsion so close spots never stack on top of each other
+  for (let pass = 0; pass < 22; pass++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
+        const dist = Math.hypot(dx, dy) || 0.1;
+        const minDist = 76;
+        if (dist < minDist) {
+          const push = (minDist - dist) / 2;
+          const nx = dist < 1 ? (j % 2 === 0 ? 1 : -1) : dx / dist;
+          const ny = dist < 1 ? (j % 2 === 0 ? -0.5 : 0.5) : dy / dist;
+          pts[i].x -= nx * push; pts[i].y -= ny * push;
+          pts[j].x += nx * push; pts[j].y += ny * push;
+        }
+      }
+      pts[i].x = Math.max(padL - 20, Math.min(W - padR + 20, pts[i].x));
+      pts[i].y = Math.max(padT - 10, Math.min(H - padB + 10, pts[i].y));
+    }
+  }
+
   // Hand-drawn dashed route path + arrows
   if (pts.length >= 2) {
     ctx.save();
@@ -2414,7 +2435,8 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
     }
   }
 
-  // Numbered cute pins + pill labels
+  // Numbered cute pins + non-overlapping pill labels
+  const placedLabels = [];
   pts.forEach((pt, idx) => {
     const color = CAT_COLOR[pt.p.cat] || "#d96b4d";
     // Drop shadow
@@ -2428,12 +2450,21 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
     ctx.font = "800 22px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
-    // Label pill
-    const label = (idx === 0 ? "출발 · " : "") + (pt.p.name.length > 14 ? pt.p.name.slice(0, 14) + "…" : pt.p.name);
+    // Label pill with collision dodge
+    const label = (idx === 0 ? "출발 · " : "") + (pt.p.name.length > 13 ? pt.p.name.slice(0, 13) + "…" : pt.p.name);
     ctx.font = "800 18px sans-serif";
     const tw = ctx.measureText(label).width + 24;
-    const lx = Math.max(30, Math.min(W - 30 - tw, pt.x - tw / 2));
-    const ly = pt.y + (idx % 2 === 0 ? -62 : 34);
+    const lx = Math.max(24, Math.min(W - 24 - tw, pt.x - tw / 2));
+    let ly = pt.y + (idx % 2 === 0 ? -62 : 34);
+    for (let tryN = 0; tryN < 8; tryN++) {
+      const hit = placedLabels.some(r => lx < r.x + r.w + 6 && lx + tw + 6 > r.x && ly < r.y + r.h + 4 && ly + 32 + 4 > r.y);
+      if (!hit) break;
+      ly += (idx % 2 === 0 ? -36 : 36);
+      if (ly < 118) ly = pt.y + 34 + tryN * 14;
+      if (ly > H - 64) ly = pt.y - 62 - tryN * 14;
+    }
+    ly = Math.max(118, Math.min(H - 64, ly));
+    placedLabels.push({ x: lx, y: ly, w: tw, h: 32 });
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#e6cfa8";
     ctx.lineWidth = 2;
@@ -2486,14 +2517,65 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     msg.textContent = "아래에 손그림 경로 지도 바로 띄웠어!";
   }
 });
+const SAVED_HDMAPS_KEY = "mynearkok_saved_hdmaps_v1";
+function loadSavedHdMaps() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SAVED_HDMAPS_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function saveSavedHdMaps(arr) {
+  try { localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(arr.slice(0, 10))); } catch (e) {}
+}
+function renderSavedHdMaps() {
+  const wrap = document.getElementById("savedHdMapsWrap");
+  if (!wrap) return;
+  const list = loadSavedHdMaps();
+  if (!list.length) {
+    wrap.style.display = "none";
+    wrap.innerHTML = "";
+    return;
+  }
+  wrap.style.display = "block";
+  wrap.innerHTML = '<div style="font-size:13px;font-weight:800;color:#3d2c24;margin-bottom:8px;">📚 앱에 저장한 그림지도 (' + list.length + '장)</div>'
+    + list.map(item =>
+      '<div style="margin-bottom:10px;padding:8px;border-radius:12px;background:#fff;border:1px solid #ead8c6;">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">'
+      + '<span style="font-size:12px;font-weight:800;color:#5a4335;">' + escapeHtml(item.title) + '</span>'
+      + '<button type="button" data-del-hdmap="' + escapeHtml(item.id) + '" style="border:0;background:none;color:#a08f81;font-weight:900;font-size:14px;cursor:pointer;">×</button>'
+      + '</div>'
+      + '<img src="' + item.img + '" alt="' + escapeHtml(item.title) + '" style="width:100%;height:auto;border-radius:9px;display:block;border:1px solid #f0e3d4;">'
+      + '</div>'
+    ).join("");
+  wrap.querySelectorAll("[data-del-hdmap]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const next = loadSavedHdMaps().filter(x => x.id !== btn.dataset.delHdmap);
+      saveSavedHdMaps(next);
+      renderSavedHdMaps();
+    });
+  });
+}
+renderSavedHdMaps();
+
 document.getElementById("hdSaveBtn").addEventListener("click", () => {
   const cv = document.getElementById("hdCanvas");
+  const msg = document.getElementById("shareMsg");
   if (!cv) return;
-  const a = document.createElement("a");
-  const daySuffix = activeDayFilter > 0 ? ("-" + activeDayFilter + "일차") : "";
-  a.download = "mynearkok-" + (getCity().label || "map") + daySuffix + ".png";
-  a.href = cv.toDataURL("image/png");
-  a.click();
+  try {
+    const dataUrl = cv.toDataURL("image/jpeg", 0.78);
+    const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
+    const title = (getCity().label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
+    const list = loadSavedHdMaps();
+    list.unshift({ id: "hd_" + Date.now(), title, img: dataUrl });
+    saveSavedHdMaps(list);
+    renderSavedHdMaps();
+    if (msg) msg.textContent = "✅ 폰 파일 저장 없이 앱 안에 저장 완료! 아래 [앱에 저장한 그림지도]에서 언제든 볼 수 있어.";
+    playMeow();
+    const wrap = document.getElementById("savedHdMapsWrap");
+    if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (e) {
+    if (msg) msg.textContent = "저장 공간이 가득 찼어! 아래 저장한 그림지도 중 하나를 지우고 다시 눌러 줘.";
+  }
 });
 document.getElementById("hdEditBtn").addEventListener("click", () => {
   setPage("map");
