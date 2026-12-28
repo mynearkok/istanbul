@@ -1787,10 +1787,19 @@ function bindUserDescEditor(root, place) {
       saveDayMap(cityId, dmSave);
     }
     const dayHint = activeDayFilter >= 1 ? (activeDayFilter + "일차에 ") : "";
+    const fromCallout = Boolean(btn.closest("#pinCallout"));
     if (msg) msg.textContent = ok ? (dayHint + "저장됐어 ✓") : "저장 공간이 부족해";
     // Refresh pins, callout, quick bar & directory without resetting zoom/pan.
     renderAll(true);
     document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? (dayHint + "저장됐어 ✓") : "저장 공간이 부족해"; });
+    if (ok && fromCallout) {
+      setTimeout(() => {
+        if (selectedId === place.id) {
+          selectedId = null;
+          renderPinCallout();
+        }
+      }, 380);
+    }
   });
 }
 
