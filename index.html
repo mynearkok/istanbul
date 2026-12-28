@@ -197,6 +197,12 @@
   }
   #pinCallout .pc-title { font-size: 13.5px; font-weight: 900; color: #3d2c24; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #pinCallout .pc-sub { font-size: 11.5px; font-weight: 600; color: #6f6457; line-height: 1.35; margin-top: 1px; }
+  .user-desc-box { margin-top: 8px; }
+  .user-desc-box textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; border: 1.5px solid var(--line, #e3d5c3); border-radius: 10px; padding: 8px 9px; font: inherit; font-size: 13px; line-height: 1.45; background: #fffdf9; color: #3d2c24; }
+  .user-desc-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .user-desc-save { border: 0; border-radius: 999px; background: #d96b4d; color: #fff; font-weight: 900; font-size: 12.5px; padding: 7px 14px; cursor: pointer; }
+  .user-desc-msg { font-size: 11.5px; font-weight: 700; color: #2f6f68; }
+  #pinCallout .user-desc-box textarea { min-height: 44px; font-size: 12.5px; }
   #pinCallout .pc-close {
     position: absolute; top: 2px; right: 5px; border: 0; background: none; cursor: pointer;
     font-size: 14px; font-weight: 900; color: #a08f81; padding: 2px 4px; line-height: 1;
@@ -480,7 +486,7 @@
      reachable without scrolling down to the panel. */
   .map-action-bar {
     position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-    z-index: 650; display: none; gap: 8px; max-width: calc(100% - 16px);
+    z-index: 1200; display: none; gap: 8px; max-width: calc(100% - 16px);
   }
   .map-action-bar.show { display: flex; }
   .map-action-bar button {
@@ -752,7 +758,7 @@
         <button type="button" class="focus-chip" id="focusClearBtn">✕ 전체 핀 보기</button>
         <button type="button" class="nearby-toggle-chip" id="nearbyToggleBtn" aria-pressed="true"></button>
         <button type="button" class="map-view-toggle-chip" id="mapViewToggleBtn"></button>
-        <div class="map-action-bar" id="mapActionBar">
+        <div class="map-action-bar show" id="mapActionBar">
           <button type="button" id="mapNearbyBtn">↻ 주변 불러오기</button>
           <button type="button" id="mapPickBtn">📍 지도에서 찍기</button>
         </div>
@@ -1127,7 +1133,8 @@ let mapViewMode = null; // "illust" (whole picture map) | "osm" (real map); null
 // Frame stops are [geoValue, percentOnPicture] pairs fitted to each
 // illustration (hand-drawn maps are distorted, so this is approximate).
 const WHOLE_PICTURE_MAPS = [
-  { keys: ["제주"], url: "map-jeju.png", frame: {
+  { keys: ["제주", "jeju", "서귀포", "성산", "애월", "협재", "한라산", "우도"], url: "map-jeju.png",
+    bbox: { south: 33.05, north: 33.65, west: 126.05, east: 127.05 }, frame: {
       lngStops: [[126.10, 8], [126.16, 11], [126.24, 20], [126.45, 42], [126.54, 49], [126.80, 74], [126.93, 87], [126.97, 90.5]],
       latStops: [[33.58, 11], [33.52, 19], [33.44, 31], [33.36, 43], [33.28, 59], [33.20, 72], [33.10, 84]] } },
   { keys: ["서울"], url: "map-seoul.png", frame: { west: 126.74, east: 127.20, north: 37.72, south: 37.40, left: 5, right: 95, top: 7, bottom: 93 } },
@@ -1140,8 +1147,19 @@ const WHOLE_PICTURE_MAPS = [
 ];
 function wholePictureMap(city) {
   if (!city) return null;
-  const label = String(city.label || "");
-  const hit = WHOLE_PICTURE_MAPS.find(m => m.keys.some(k => label.includes(k)));
+  // Match on every name field, not just the label: a user-made 제주 city
+  // may carry 제주 only in its title/query, or a label like "제주도여행".
+  const hay = [city.label, city.title, city.sub, city.querySuffix, city.id]
+    .map(v => String(v || "").toLowerCase()).join(" ");
+  let hit = WHOLE_PICTURE_MAPS.find(m => m.keys.some(k => hay.includes(k.toLowerCase())));
+  if (!hit && Array.isArray(city.center)) {
+    // Centre inside the picture's geo box (e.g. 제주항/서귀포) counts too,
+    // whatever the city was named.
+    const lat = city.center[0], lng = city.center[1];
+    hit = WHOLE_PICTURE_MAPS.find(m => m.bbox
+      && lat >= m.bbox.south && lat <= m.bbox.north
+      && lng >= m.bbox.west && lng <= m.bbox.east);
+  }
   if (city.mode === "illust" && city.img) {
     return { url: city.img, frame: hit ? hit.frame : null };
   }
@@ -1150,7 +1168,11 @@ function wholePictureMap(city) {
 function effectiveMapMode(city) {
   city = city || getCity();
   if (city.mode === "illust") return "illust";
-  if (wholePictureMap(city) && (mapViewMode === "illust" || mapViewMode === "osm")) return mapViewMode;
+  // A city with a whole picture map (제주 island etc.) opens on the
+  // picture by default, even before syncCityState runs or after a
+  // restore path that never set mapViewMode. Only an explicit toggle
+  // to the real map ("osm") overrides that.
+  if (wholePictureMap(city)) return mapViewMode === "osm" ? "osm" : "illust";
   return city.mode;
 }
 function applyMapView() {
@@ -1170,7 +1192,9 @@ function applyMapView() {
     ensureLeaflet();
   }
   const actionBar = document.getElementById("mapActionBar");
-  if (actionBar) actionBar.className = "map-action-bar" + (mode === "illust" ? " show" : "");
+  // The two buttons live ON the map area in both views (picture and
+  // real map), never only down in the scroll panel.
+  if (actionBar) actionBar.className = "map-action-bar show";
   const mapPickBtn = document.getElementById("mapPickBtn");
   if (mapPickBtn) {
     mapPickBtn.classList.toggle("active", Boolean(isPicking));
@@ -1433,6 +1457,60 @@ function loadRoute(cid) {
 }
 function saveRoute(cid, list) {
   try { localStorage.setItem(routeKey(cid), JSON.stringify(list)); } catch (e) {}
+}
+// User-written place descriptions ("내가 갈곳 설명"), per city, by place id.
+// Kept separate from built-in desc so preset places can be annotated too and
+// nearby places keep their text after being added to the course.
+function userDescKey(cid) { return "mynearkok_h_userdesc_" + cid; }
+function loadUserDescs(cid) {
+  try {
+    const obj = JSON.parse(localStorage.getItem(userDescKey(cid)) || "{}");
+    return (obj && typeof obj === "object" && !Array.isArray(obj)) ? obj : {};
+  } catch (e) { return {}; }
+}
+function getUserDesc(place) {
+  if (!place) return "";
+  const v = loadUserDescs(getCity().id)[place.id];
+  return typeof v === "string" ? v : "";
+}
+function setUserDesc(place, text) {
+  if (!place) return false;
+  const cid = getCity().id;
+  const map = loadUserDescs(cid);
+  const t = String(text || "").trim().slice(0, 500);
+  if (t) map[place.id] = t; else delete map[place.id];
+  try { localStorage.setItem(userDescKey(cid), JSON.stringify(map)); return true; }
+  catch (e) { return false; }
+}
+function placeDesc(place) {
+  const mine = getUserDesc(place).trim();
+  return mine || String((place && place.desc) || "");
+}
+function userDescEditorHtml(place) {
+  return '<div class="user-desc-box">'
+    + '<textarea class="user-desc-input" maxlength="500" placeholder="내가 갈 곳 설명 써줘 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력">'
+    + escapeHtml(getUserDesc(place)) + '</textarea>'
+    + '<div class="user-desc-row"><button type="button" class="user-desc-save">설명 저장</button>'
+    + '<span class="user-desc-msg" role="status"></span></div></div>';
+}
+function bindUserDescEditor(root, place) {
+  if (!root || !place) return;
+  const ta = root.querySelector(".user-desc-input");
+  const btn = root.querySelector(".user-desc-save");
+  const msg = root.querySelector(".user-desc-msg");
+  if (!ta || !btn) return;
+  ["click", "touchstart", "pointerdown", "mousedown", "keydown"].forEach(ev =>
+    ta.addEventListener(ev, e => e.stopPropagation()));
+  btn.addEventListener("click", e => {
+    e.stopPropagation();
+    const ok = setUserDesc(place, ta.value);
+    if (msg) msg.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해";
+    // Refresh bubble/detail text without moving the map or closing anything.
+    renderPinCallout();
+    const db = document.getElementById("detailBox");
+    if (db && !db.contains(ta)) renderDetail();
+    document.querySelectorAll(".user-desc-msg").forEach(m => { m.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해"; });
+  });
 }
 
 function allPlaces() { return getCity().places.concat(autoPlaces, customPlaces); }
@@ -2304,6 +2382,8 @@ function placeCalloutLines(p, routeIdx) {
     const dist = nearbyDistText(p);
     sub = (p.sub || CAT_LABEL[p.cat] || "주변 장소") + (dist ? " · 중심에서 " + dist : "");
   }
+  const mine = getUserDesc(p).trim();
+  if (mine) sub = mine.length > 60 ? mine.slice(0, 60) + "…" : mine;
   const desc = String(p.desc || "").trim();
   if (!sub && desc) {
     const first = desc.split(/(?<=[.!?。])\s/)[0];
@@ -2345,10 +2425,11 @@ function renderPinCallout() {
   box.innerHTML = '<button type="button" class="pc-close" aria-label="닫기">×</button>'
     + '<div class="pc-title">' + escapeHtml(lines.title) + '</div>'
     + (lines.sub ? '<div class="pc-sub">' + escapeHtml(lines.sub) + '</div>' : "")
-    + (rIdx < 0 ? '<button type="button" class="pc-add">+ 경로에 담기</button>' : "");
+    + (rIdx < 0 ? '<button type="button" class="pc-add">+ 경로에 담기</button>' : userDescEditorHtml(p));
   box.querySelector(".pc-close").addEventListener("click", (e) => {
     e.stopPropagation(); pinCalloutVisible = false; renderPinCallout();
   });
+  bindUserDescEditor(box, p);
   const addBtn = box.querySelector(".pc-add");
   if (addBtn) {
     addBtn.addEventListener("click", (e) => {
@@ -3094,7 +3175,8 @@ function renderDetail() {
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
     + '<div id="detailMeta" class="detail-area" data-pid="' + escapeHtml(p.id) + '" style="display:none;color:#c26a2b;font-weight:700;margin-top:4px;"></div>'
     + exitHtml
-    + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
+    + '<p class="detail-desc">' + escapeHtml(placeDesc(p)) + '</p>'
+    + userDescEditorHtml(p)
     + '<div class="detail-btns">'
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
     + (inRoute ? "경로에서 빼기" : "+ 경로에 담기") + '</button>'
@@ -3127,6 +3209,7 @@ function renderDetail() {
     });
   }
 
+  bindUserDescEditor(box, p);
   document.getElementById("toggleRouteBtn").addEventListener("click", () => toggleRoute(p.id));
   const orderSel = document.getElementById("detailOrderSelect");
   if (orderSel) {
@@ -3296,6 +3379,7 @@ function renderMapQuickRouteBar() {
 }
 
 function renderAll(keepMapView) {
+  applyMapView(); // keep stage visibility + on-map buttons in sync
   renderCityBar();
   renderPresets();
   if (effectiveMapMode() === "osm") renderOsmMap(Boolean(keepMapView));
