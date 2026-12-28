@@ -713,7 +713,7 @@
         구글맵으로 한 번에 길찾기
       </a>
       <button type="button" id="shareRouteBtn" class="share-btn">내 경로 링크 복사하기</button>
-      <button type="button" id="requestMapBtn" class="request-btn">✨ 완성 지도 만들기</button>
+      <button type="button" id="requestMapBtn" class="request-btn">✨ 경로 저장 · 완성 지도 보기</button>
       <p id="shareMsg" class="share-msg" aria-live="polite"></p>
       <div id="handdrawnPreviewCard" style="display:none !important;">
         <canvas id="hdCanvas" width="1080" height="720" style="display:none;"></canvas>
@@ -741,10 +741,12 @@
       </div>
     </div>
   </section>
-  <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:center;flex-direction:column;padding:16px;box-sizing:border-box;">
+  <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:center;flex-direction:column;padding:16px;box-sizing:border-box;overflow-y:auto;">
     <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:999px;border:0;background:#fffaf4;color:#3d2c24;font-size:20px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35);">×</button>
     <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;">완성~! 🎉</div>
-    <img id="hdLightboxImg" src="" alt="완성 그림지도" style="max-width:100%;max-height:82vh;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;">
+    <div id="hdLbDayTabs" style="display:none;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:center;"></div>
+    <img id="hdLightboxImg" src="" alt="완성 그림지도" style="max-width:100%;max-height:72vh;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;">
+    <div id="hdLbEmptyNotice" style="display:none;max-width:420px;margin:8px 0;padding:36px 26px;border-radius:18px;background:rgba(255,250,244,.95);border:2px dashed #e6cfa8;color:#5a4335;font-size:15px;font-weight:800;text-align:center;line-height:1.7;">🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.</div>
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;">
       <button type="button" id="hdLbRedrawBtn" style="padding:10px 16px;border-radius:999px;border:0;background:#d96b4d;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">🔄 새 그림으로 다시 그리기</button>
@@ -2415,47 +2417,157 @@ const FAST_GATEWAY_COORDS = {
   "타오위안국제공항": { lat: 25.0797, lng: 121.2342, zoom: 11 }
 };
 
-function drawInstantHanddrawnMap(city, places, brief, dayNum) {
+// === Dynamic Hybrid Watercolor Map helpers ===
+// Clean, text-free storybook watercolor base illustrations (assets/*-bg.jpg).
+// The user's real registered pins, winding route and day tabs are drawn dynamically on top!
+const CITY_WATERCOLOR_BG = {
+  "부산": "./assets/busan-bg.jpg",
+  "후쿠오카": "./assets/fukuoka-bg.jpg",
+  "오사카": "./assets/osaka-bg.jpg"
+};
+const _watercolorImgCache = {};
+function loadImageAsync(src) {
+  if (!src) return Promise.resolve(null);
+  if (_watercolorImgCache[src]) return _watercolorImgCache[src];
+  _watercolorImgCache[src] = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+    if (img.complete && img.naturalWidth > 0) resolve(img);
+  });
+  return _watercolorImgCache[src];
+}
+function findCityWatercolorBg(label) {
+  const k = String(label || "");
+  for (const key of Object.keys(CITY_WATERCOLOR_BG)) {
+    if (k.includes(key)) return CITY_WATERCOLOR_BG[key];
+  }
+  return null;
+}
+function mixHexWithWhite(hex, t) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return "#e6cfa8";
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const mix = v => Math.round(v + (255 - v) * t);
+  return "rgb(" + mix(r) + "," + mix(g) + "," + mix(b) + ")";
+}
+function truncateCanvasText(ctx, text, maxW) {
+  let s = String(text || "");
+  if (ctx.measureText(s).width <= maxW) return s;
+  while (s.length > 1 && ctx.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+  return s.replace(/[\s·→]+$/, "") + "…";
+}
+function wrapCanvasText(ctx, text, maxW, maxLines) {
+  const s = String(text || "").trim();
+  const out = [];
+  let idx = 0;
+  while (idx < s.length && out.length < maxLines) {
+    let j = idx, cur = "";
+    while (j < s.length) {
+      const nxt = cur + s[j];
+      if (ctx.measureText(nxt).width > maxW && cur.length) break;
+      cur = nxt; j++;
+    }
+    if (j < s.length) {
+      const seg = s.slice(idx, j);
+      const cut = Math.max(seg.lastIndexOf(" "), seg.lastIndexOf("→"), seg.lastIndexOf("·"));
+      if (cut > seg.length - 9 && cut > 0) j = idx + cut + 1;
+    }
+    out.push(s.slice(idx, j).trim());
+    idx = j;
+  }
+  if (idx < s.length && out.length) {
+    let last = out[out.length - 1];
+    while (last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+    out[out.length - 1] = last.replace(/[\s→·]+$/, "") + "…";
+  }
+  return out;
+}
+
+function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;
   const ctx = cv.getContext("2d");
   const W = cv.width, H = cv.height;
+  const hybrid = !!bgImg;
   // Warm cream paper background
   ctx.fillStyle = "#fcf6ec";
   ctx.fillRect(0, 0, W, H);
-  // Cute rolling hills FIRST so header title is never covered!
-  ctx.fillStyle = "#e7f1d8";
-  ctx.beginPath(); ctx.moveTo(0, 175); ctx.quadraticCurveTo(180, 95, 390, 155); ctx.quadraticCurveTo(640, 85, 860, 150); ctx.quadraticCurveTo(990, 115, W, 165); ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
-  // Subtle watercolor coastal / park blobs
-  ctx.fillStyle = "#dff1f7";
-  ctx.beginPath(); ctx.ellipse(W * 0.86, H * 0.78, 220, 145, -0.2, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(W * 0.14, H * 0.85, 190, 110, 0.25, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#e4f0dc";
-  ctx.beginPath(); ctx.ellipse(W * 0.18, H * 0.25, 160, 100, -0.15, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.22, 140, 85, 0.2, 0, Math.PI * 2); ctx.fill();
-  // Soft border frame
-  ctx.strokeStyle = "#e6cfa8";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(18, 18, W - 36, H - 36);
-  // Header banner (always crisp on top of hills!)
-  ctx.fillStyle = "rgba(255,250,242,0.88)";
-  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(36, 30, W - 72, 92, 16); ctx.fill(); }
-  ctx.fillStyle = "#3d2c24";
-  ctx.font = "800 36px sans-serif";
+
+  if (hybrid) {
+    // === Dynamic Hybrid Watercolor Map: the real storybook watercolor illustration IS the terrain ===
+    const rr = 24;
+    ctx.save();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(10, 10, W - 20, H - 20, rr); else ctx.rect(10, 10, W - 20, H - 20);
+    ctx.clip();
+    const sc = Math.max(W / bgImg.width, H / bgImg.height);
+    const dw = bgImg.width * sc, dh = bgImg.height * sc;
+    ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    // Very subtle warm parchment wash for high readability
+    ctx.fillStyle = "rgba(252,246,236,0.14)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    // Soft rounded cream border
+    ctx.strokeStyle = "#e6cfa8";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(10, 10, W - 20, H - 20, rr); else ctx.rect(10, 10, W - 20, H - 20);
+    ctx.stroke();
+  } else {
+    // Cute rolling hills FIRST so header title is never covered!
+    ctx.fillStyle = "#e7f1d8";
+    ctx.beginPath(); ctx.moveTo(0, 175); ctx.quadraticCurveTo(180, 95, 390, 155); ctx.quadraticCurveTo(640, 85, 860, 150); ctx.quadraticCurveTo(990, 115, W, 165); ctx.lineTo(W, 0); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+    // Subtle watercolor coastal / park blobs
+    ctx.fillStyle = "#dff1f7";
+    ctx.beginPath(); ctx.ellipse(W * 0.86, H * 0.78, 220, 145, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(W * 0.14, H * 0.85, 190, 110, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e4f0dc";
+    ctx.beginPath(); ctx.ellipse(W * 0.18, H * 0.25, 160, 100, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(W * 0.82, H * 0.22, 140, 85, 0.2, 0, Math.PI * 2); ctx.fill();
+    // Soft border frame
+    ctx.strokeStyle = "#e6cfa8";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(18, 18, W - 36, H - 36);
+  }
+
+  // === Header title pill (always crisp on top!) ===
+  const tripDays = (brief && brief.days) ? String(brief.days).replace(/\+$/, "") : "";
   const dayLabel = dayNum && dayNum > 0 ? (" · " + dayNum + "일차") : "";
-  ctx.fillText("🐾 MyNear콕 · " + city.label + dayLabel + " 손그림 경로 지도", 52, 76);
+  const titleText = hybrid
+    ? ("🐾 MyNear콕 · " + city.label + (tripDays ? " " + tripDays : "") + " 여행 지도" + dayLabel)
+    : ("🐾 MyNear콕 · " + city.label + dayLabel + " 손그림 경로 지도");
+  if (hybrid) {
+    ctx.fillStyle = "rgba(255,250,243,0.93)";
+    ctx.strokeStyle = "#e6cfa8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(26, 22, W - 52, 86, 20); else ctx.rect(26, 22, W - 52, 86);
+    ctx.fill(); ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(255,250,242,0.88)";
+    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(36, 30, W - 72, 92, 16); ctx.fill(); }
+  }
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#3d2c24";
+  ctx.font = hybrid ? '30px "Jua", "Pretendard", sans-serif' : '800 36px sans-serif';
+  ctx.fillText(titleText, hybrid ? 46 : 52, hybrid ? 58 : 76);
   const subParts = [];
   if (brief && brief.transport) subParts.push(brief.transport);
   if (brief && brief.startPoint) subParts.push("출발:" + brief.startPoint);
   if (brief && brief.days) subParts.push(brief.days);
   if (brief && brief.who) subParts.push(brief.who);
+  if (hybrid) subParts.push("총 " + places.length + "곳");
   ctx.fillStyle = "#8a6a55";
-  ctx.font = "600 20px sans-serif";
-  ctx.fillText(subParts.length ? subParts.join(" · ") : ("총 " + places.length + "곳 나만의 여행 동선"), 52, 108);
+  ctx.font = hybrid ? '700 18px "Pretendard", sans-serif' : '600 20px sans-serif';
+  ctx.fillText(truncateCanvasText(ctx, subParts.length ? subParts.join(" · ") : ("총 " + places.length + "곳 나만의 여행 동선"), W - 104), hybrid ? 48 : 52, hybrid ? 90 : 108);
 
-  // Project lat/lng into canvas box with comfortable padding
-  const padL = 110, padR = 110, padT = 165, padB = 110;
+  // Project lat/lng (or illustration x/y) into canvas box with comfortable padding
+  const padL = 110, padR = 110, padT = hybrid ? 140 : 165, padB = hybrid ? 190 : 110;
   const hasGeo = places.every(p => typeof p.lat === "number" && typeof p.lng === "number");
+  const hasXY = places.every(p => typeof p.x === "number" && typeof p.y === "number");
   let pts = [];
   if (hasGeo && places.length >= 2) {
     const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
@@ -2468,100 +2580,283 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
       x: padL + ((p.lng - minLng) / spanLng) * (W - padL - padR),
       y: padT + (1 - (p.lat - minLat) / spanLat) * (H - padT - padB)
     }));
+  } else if (hasXY && places.length >= 2 && hybrid) {
+    const xs = places.map(p => p.x), ys = places.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+    pts = places.map(p => ({
+      p,
+      x: padL + ((p.x - minX) / spanX) * (W - padL - padR),
+      y: padT + ((p.y - minY) / spanY) * (H - padT - padB)
+    }));
   } else {
     pts = places.map((p, i) => ({
       p,
       x: padL + (places.length === 1 ? (W - padL - padR) / 2 : (i / (places.length - 1)) * (W - padL - padR)),
-      y: H * 0.52 + (i % 2 === 0 ? -55 : 55)
+      y: H * (hybrid ? 0.48 : 0.52) + (i % 2 === 0 ? -55 : 55)
     }));
   }
 
-  // Cute illustrated terrain details: waves, tiny trees, houses, boat, clouds, compass
-  ctx.save();
-  // Subtle coastal waves
-  ctx.strokeStyle = "rgba(116,177,204,0.45)";
-  ctx.lineWidth = 3;
-  for (let wi = 0; wi < 4; wi++) {
-    const wx = 780 + wi * 56, wy = 560 + (wi % 2) * 28;
-    ctx.beginPath(); ctx.arc(wx, wy, 14, Math.PI, 0); ctx.arc(wx + 28, wy, 14, Math.PI, 0); ctx.stroke();
+  if (!hybrid) {
+    // Cute illustrated terrain details: waves, tiny trees, houses, boat, clouds, compass
+    ctx.save();
+    // Subtle coastal waves
+    ctx.strokeStyle = "rgba(116,177,204,0.45)";
+    ctx.lineWidth = 3;
+    for (let wi = 0; wi < 4; wi++) {
+      const wx = 780 + wi * 56, wy = 560 + (wi % 2) * 28;
+      ctx.beginPath(); ctx.arc(wx, wy, 14, Math.PI, 0); ctx.arc(wx + 28, wy, 14, Math.PI, 0); ctx.stroke();
+    }
+    // Tiny fluffy clouds
+    const drawCloud = (cx, cy, s) => {
+      ctx.fillStyle = "rgba(255,255,255,0.72)";
+      ctx.beginPath(); ctx.arc(cx, cy, 18 * s, 0, Math.PI * 2); ctx.arc(cx + 18 * s, cy - 6 * s, 22 * s, 0, Math.PI * 2); ctx.arc(cx + 38 * s, cy, 16 * s, 0, Math.PI * 2); ctx.fill();
+    };
+    drawCloud(820, 74, 0.9); drawCloud(65, 130, 0.72);
+    // Cute tiny trees scattered along hills
+    const drawTree = (tx, ty) => {
+      ctx.fillStyle = "#8a684a"; ctx.fillRect(tx - 3, ty, 6, 12);
+      ctx.fillStyle = "#87b57c"; ctx.beginPath(); ctx.arc(tx, ty - 6, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#a3cc94"; ctx.beginPath(); ctx.arc(tx - 4, ty - 10, 6, 0, Math.PI * 2); ctx.fill();
+    };
+    [[130, 145], [160, 152], [440, 122], [472, 132], [720, 128], [940, 146], [85, 590], [116, 608], [965, 420]].forEach(([x, y]) => drawTree(x, y));
+    // Cute little red-roof cottage + tiny sailboat
+    const drawHouse = (hx, hy) => {
+      ctx.fillStyle = "#f9ecd6"; ctx.fillRect(hx - 13, hy, 26, 18);
+      ctx.strokeStyle = "#8a684a"; ctx.lineWidth = 2; ctx.strokeRect(hx - 13, hy, 26, 18);
+      ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(hx - 17, hy + 1); ctx.lineTo(hx, hy - 14); ctx.lineTo(hx + 17, hy + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#7a5b44"; ctx.fillRect(hx - 4, hy + 8, 8, 10);
+    };
+    drawHouse(265, 125); drawHouse(625, 120); drawHouse(915, 385);
+    // Sailboat in bottom-right water
+    ctx.fillStyle = "#b97a56"; ctx.beginPath(); ctx.moveTo(860, 610); ctx.lineTo(920, 610); ctx.lineTo(908, 625); ctx.lineTo(872, 625); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fffdf9"; ctx.beginPath(); ctx.moveTo(889, 566); ctx.lineTo(889, 606); ctx.lineTo(916, 606); ctx.closePath(); ctx.fill();
+    // Cute mini compass rose bottom-left
+    ctx.fillStyle = "rgba(255,250,242,0.88)"; ctx.strokeStyle = "#c9ae8c"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(62, H - 56, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(62, H - 76); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#6c8c9c"; ctx.beginPath(); ctx.moveTo(62, H - 36); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#3d2c24"; ctx.font = "900 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", 62, H - 84);
+    ctx.restore();
   }
-  // Tiny fluffy clouds
-  const drawCloud = (cx, cy, s) => {
-    ctx.fillStyle = "rgba(255,255,255,0.72)";
-    ctx.beginPath(); ctx.arc(cx, cy, 18 * s, 0, Math.PI * 2); ctx.arc(cx + 18 * s, cy - 6 * s, 22 * s, 0, Math.PI * 2); ctx.arc(cx + 38 * s, cy, 16 * s, 0, Math.PI * 2); ctx.fill();
-  };
-  drawCloud(820, 74, 0.9); drawCloud(65, 130, 0.72);
-  // Cute tiny trees scattered along hills
-  const drawTree = (tx, ty) => {
-    ctx.fillStyle = "#8a684a"; ctx.fillRect(tx - 3, ty, 6, 12);
-    ctx.fillStyle = "#87b57c"; ctx.beginPath(); ctx.arc(tx, ty - 6, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#a3cc94"; ctx.beginPath(); ctx.arc(tx - 4, ty - 10, 6, 0, Math.PI * 2); ctx.fill();
-  };
-  [[130, 145], [160, 152], [440, 122], [472, 132], [720, 128], [940, 146], [85, 590], [116, 608], [965, 420]].forEach(([x, y]) => drawTree(x, y));
-  // Cute little red-roof cottage + tiny sailboat
-  const drawHouse = (hx, hy) => {
-    ctx.fillStyle = "#f9ecd6"; ctx.fillRect(hx - 13, hy, 26, 18);
-    ctx.strokeStyle = "#8a684a"; ctx.lineWidth = 2; ctx.strokeRect(hx - 13, hy, 26, 18);
-    ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(hx - 17, hy + 1); ctx.lineTo(hx, hy - 14); ctx.lineTo(hx + 17, hy + 1); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#7a5b44"; ctx.fillRect(hx - 4, hy + 8, 8, 10);
-  };
-  drawHouse(265, 125); drawHouse(625, 120); drawHouse(915, 385);
-  // Sailboat in bottom-right water
-  ctx.fillStyle = "#b97a56"; ctx.beginPath(); ctx.moveTo(860, 610); ctx.lineTo(920, 610); ctx.lineTo(908, 625); ctx.lineTo(872, 625); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#fffdf9"; ctx.beginPath(); ctx.moveTo(889, 566); ctx.lineTo(889, 606); ctx.lineTo(916, 606); ctx.closePath(); ctx.fill();
-  // Cute mini compass rose bottom-left
-  ctx.fillStyle = "rgba(255,250,242,0.88)"; ctx.strokeStyle = "#c9ae8c"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(62, H - 56, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#d96b4d"; ctx.beginPath(); ctx.moveTo(62, H - 76); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#6c8c9c"; ctx.beginPath(); ctx.moveTo(62, H - 36); ctx.lineTo(68, H - 56); ctx.lineTo(56, H - 56); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#3d2c24"; ctx.font = "900 11px sans-serif"; ctx.textAlign = "center"; ctx.fillText("N", 62, H - 84);
-  ctx.restore();
 
   // Gentle pin repulsion so close spots never stack on top of each other
-  for (let pass = 0; pass < 22; pass++) {
+  const clampL = hybrid ? padL : padL - 20, clampR = hybrid ? W - padR : W - padR + 20;
+  const clampT = hybrid ? padT : padT - 10, clampB = hybrid ? H - padB : H - padB + 10;
+  const minPinDist = hybrid ? 92 : 76;
+  for (let pass = 0; pass < 26; pass++) {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         const dx = pts[j].x - pts[i].x, dy = pts[j].y - pts[i].y;
         const dist = Math.hypot(dx, dy) || 0.1;
-        const minDist = 76;
-        if (dist < minDist) {
-          const push = (minDist - dist) / 2;
+        if (dist < minPinDist) {
+          const push = (minPinDist - dist) / 2;
           const nx = dist < 1 ? (j % 2 === 0 ? 1 : -1) : dx / dist;
           const ny = dist < 1 ? (j % 2 === 0 ? -0.5 : 0.5) : dy / dist;
           pts[i].x -= nx * push; pts[i].y -= ny * push;
           pts[j].x += nx * push; pts[j].y += ny * push;
         }
       }
-      pts[i].x = Math.max(padL - 20, Math.min(W - padR + 20, pts[i].x));
-      pts[i].y = Math.max(padT - 10, Math.min(H - padB + 10, pts[i].y));
+      pts[i].x = Math.max(clampL, Math.min(clampR, pts[i].x));
+      pts[i].y = Math.max(clampT, Math.min(clampB, pts[i].y));
     }
   }
 
-  // Hand-drawn dashed route path + arrows
-  if (pts.length >= 2) {
+  // === Charming hand-drawn winding road (cubic Bezier with alternating gentle side bends) ===
+  const routeSegs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const dir = (i % 2 === 0) ? 1 : -1; // alternating side bends -> winding trail
+    const bend = Math.min(52, Math.max(20, len * 0.17)) * dir;
+    const p1 = { x: Math.max(34, Math.min(W - 34, a.x + dx * 0.30 + nx * bend)), y: a.y + dy * 0.30 + ny * bend };
+    const p2 = { x: Math.max(34, Math.min(W - 34, a.x + dx * 0.70 - nx * bend * 0.55)), y: a.y + dy * 0.70 - ny * bend * 0.55 };
+    const minY = hybrid ? 124 : 60, maxY = hybrid ? H - 130 : H - 40;
+    p1.y = Math.max(minY, Math.min(maxY, p1.y));
+    p2.y = Math.max(minY, Math.min(maxY, p2.y));
+    routeSegs.push({ a, b, c1: p1, c2: p2 });
+  }
+  if (routeSegs.length) {
+    const tracePath = () => {
+      ctx.beginPath();
+      routeSegs.forEach((s, i) => {
+        if (i === 0) ctx.moveTo(s.a.x, s.a.y);
+        ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.b.x, s.b.y);
+      });
+    };
     ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // Soft pale road halo underneath
+    ctx.strokeStyle = "#fff6e6";
+    ctx.globalAlpha = 0.94;
+    ctx.lineWidth = hybrid ? 17 : 14;
+    tracePath(); ctx.stroke();
+    // Coral dashed line on top
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = "#d96b4d";
-    ctx.lineWidth = 7;
-    ctx.lineCap = "round";
+    ctx.lineWidth = hybrid ? 6 : 7;
     ctx.setLineDash([14, 12]);
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.stroke();
+    tracePath(); ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i];
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    // Midpoint arrow rotated tangent to the curve
+    routeSegs.forEach(s => {
+      const t = 0.5, u = 1 - t;
+      const px = u*u*u*s.a.x + 3*u*u*t*s.c1.x + 3*u*t*t*s.c2.x + t*t*t*s.b.x;
+      const py = u*u*u*s.a.y + 3*u*u*t*s.c1.y + 3*u*t*t*s.c2.y + t*t*t*s.b.y;
+      const tx = 3*u*u*(s.c1.x - s.a.x) + 6*u*t*(s.c2.x - s.c1.x) + 3*t*t*(s.b.x - s.c2.x);
+      const ty = 3*u*u*(s.c1.y - s.a.y) + 6*u*t*(s.c2.y - s.c1.y) + 3*t*t*(s.b.y - s.c2.y);
+      const ang = Math.atan2(ty, tx);
       ctx.save();
-      ctx.translate(mx, my); ctx.rotate(ang);
+      ctx.translate(px, py); ctx.rotate(ang);
       ctx.fillStyle = "#c24f32";
-      ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-10, -9); ctx.lineTo(-6, 0); ctx.lineTo(-10, 9); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#fff6e6";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-11, -10); ctx.lineTo(-6, 0); ctx.lineTo(-11, 10); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       ctx.restore();
-    }
+    });
   }
 
-  // Numbered cute pins + non-overlapping pill labels
+  if (hybrid) {
+    // === Numbered cute pins + crisp pastel callout pills with leader lines ===
+    const pinR = 24, pillH = 34;
+    const pillFont = '700 18px "Pretendard", "Jua", sans-serif';
+    const headerBottom = 116, barTop = H - 104;
+    ctx.font = pillFont;
+    const items = pts.map((pt, idx) => {
+      const rawName = String(pt.p.name || "");
+      const prefix = idx === 0 ? "출발 · " : (idx + 1) + ". ";
+      const label = truncateCanvasText(ctx, prefix + rawName, 300);
+      const tw = ctx.measureText(label).width + 28;
+      return { pt, idx, label, tw };
+    });
+    const placedPills = [];
+    const rectsOverlap = (a, b, pad) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
+    items.forEach((it) => {
+      const { pt, idx, label, tw } = it;
+      const cands = [];
+      const push = (ax, ay) => {
+        const lx = Math.max(16, Math.min(W - 16 - tw, Math.round(pt.x + ax)));
+        const ly = Math.max(headerBottom, Math.min(barTop - pillH - 4, Math.round(pt.y + ay)));
+        if (!cands.some(c => c.x === lx && c.y === ly)) cands.push({ x: lx, y: ly });
+      };
+      const above = -pinR - pillH - 14, below = pinR + 14;
+      if (idx % 2 === 0) { push(-tw / 2, above); push(-tw / 2, below); }
+      else { push(-tw / 2, below); push(-tw / 2, above); }
+      push(-(tw + pinR + 12), -pillH / 2);
+      push(pinR + 12, -pillH / 2);
+      push(-(tw + pinR + 10), above + 4);
+      push(pinR + 10, above + 4);
+      push(-(tw + pinR + 10), below - 4);
+      push(pinR + 10, below - 4);
+      [-40, 40, -80, 80].forEach(dy => push(-tw / 2, above + dy));
+      const candRect = c => ({ x: c.x, y: c.y, w: tw, h: pillH });
+      const hitsOtherPill = c => placedPills.some(p => rectsOverlap(candRect(c), p, 6));
+      const coversOtherPin = c => pts.some((q, qi) => qi !== idx && rectsOverlap(candRect(c), { x: q.x - pinR, y: q.y - pinR, w: pinR * 2, h: pinR * 2 }, 4));
+      let chosen = cands.find(c => !hitsOtherPill(c) && !coversOtherPin(c))
+        || cands.find(c => !hitsOtherPill(c))
+        || cands[0];
+      placedPills.push({ x: chosen.x, y: chosen.y, w: tw, h: pillH, label, pt, idx });
+    });
+    // leader lines (drawn under pins & pills)
+    placedPills.forEach(pl => {
+      const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
+      const ex = Math.max(pl.x + 12, Math.min(pl.x + pl.w - 12, pl.pt.x));
+      const ey = Math.max(pl.y + 6, Math.min(pl.y + pl.h - 6, pl.pt.y));
+      if (Math.hypot(ex - pl.pt.x, ey - pl.pt.y) < 2) return;
+      ctx.save();
+      ctx.strokeStyle = color; ctx.globalAlpha = 0.72; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(pl.pt.x, pl.pt.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.restore();
+    });
+    // pins
+    pts.forEach((pt, idx) => {
+      const color = idx === 0 ? "#2f6f68" : (CAT_COLOR[pt.p.cat] || "#d96b4d");
+      ctx.fillStyle = "rgba(61,44,36,0.18)";
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 25, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = '800 22px "Pretendard", sans-serif';
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
+    });
+    // crisp pastel white/cream callout pills
+    placedPills.forEach(pl => {
+      const color = pl.idx === 0 ? "#2f6f68" : (CAT_COLOR[pl.pt.p.cat] || "#d96b4d");
+      ctx.save();
+      ctx.fillStyle = "rgba(61,44,36,0.15)";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(pl.x + 1, pl.y + 3, pl.w, pl.h, 13); else ctx.rect(pl.x + 1, pl.y + 3, pl.w, pl.h);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,252,246,0.97)";
+      ctx.strokeStyle = mixHexWithWhite(color, 0.42);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(pl.x, pl.y, pl.w, pl.h, 13); else ctx.rect(pl.x, pl.y, pl.w, pl.h);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#3d2c24";
+      ctx.font = pillFont;
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText(pl.label, pl.x + 14, pl.y + pl.h / 2 + 1);
+      ctx.restore();
+    });
+
+    // === Clean 3-column mini bottom bar: [선택 코스] · [이동·기간] · [꿀팁] ===
+    const barX = 22, barY = H - 100, barW = W - 44, barH = 82;
+    ctx.save();
+    ctx.fillStyle = "rgba(255,250,243,0.94)";
+    ctx.strokeStyle = "#e6cfa8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(barX, barY, barW, barH, 16); else ctx.rect(barX, barY, barW, barH);
+    ctx.fill(); ctx.stroke();
+    const colGap = 16, padX = 18;
+    const colW = (barW - padX * 2 - colGap * 2) / 3;
+    const course = pts.map((pt, i) => (i + 1) + " " + String(pt.p.name || "").replace(/\s*·\s*/g, " ")).join(" → ");
+    const moveParts = [];
+    if (brief && brief.transport) moveParts.push(brief.transport);
+    if (brief && brief.startPoint) moveParts.push("출발 " + brief.startPoint);
+    if (brief && brief.days) moveParts.push(brief.days);
+    if (brief && brief.who) moveParts.push(brief.who);
+    const tips = [];
+    if (brief && brief.vibes && brief.vibes.length) tips.push("취향 " + brief.vibes.join("·"));
+    if (dayNum > 0) tips.push(dayNum + "일차 " + places.length + "곳 코스");
+    if (places.length >= 5) tips.push("하루 5곳 넘으면 동선 짧게");
+    else if (places.length >= 2) tips.push("핀 번호 순서대로 따라가기");
+    else tips.push("핀을 더 담으면 코스 완성");
+    if (getTotalDays() > 1) tips.push("일차 탭으로 나눠 보기");
+    const cols = [
+      { head: "[선택 코스]", color: "#b5503a", body: course || "아직 담긴 장소가 없어" },
+      { head: "[이동·기간]", color: "#9a6b12", body: moveParts.length ? moveParts.join(" · ") : ("총 " + places.length + "곳 · " + (dayNum > 0 ? dayNum + "일차" : "전체 일정")) },
+      { head: "[꿀팁]", color: "#2f6f8e", body: tips.join(" · ") }
+    ];
+    cols.forEach((col, i) => {
+      const cx = barX + padX + i * (colW + colGap);
+      if (i > 0) {
+        ctx.strokeStyle = "#eadbc6"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(cx - colGap / 2, barY + 12); ctx.lineTo(cx - colGap / 2, barY + barH - 12); ctx.stroke();
+      }
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = col.color;
+      ctx.font = '800 15px "Pretendard", sans-serif';
+      ctx.fillText(col.head, cx, barY + 25);
+      ctx.fillStyle = "#3d2c24";
+      ctx.font = '700 14px "Pretendard", sans-serif';
+      const lines = wrapCanvasText(ctx, col.body, colW - 4, 2);
+      lines.forEach((ln, li) => ctx.fillText(ln, cx, barY + 46 + li * 20));
+    });
+    ctx.restore();
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    return;
+  }
+
+  // Numbered cute pins + non-overlapping pill labels (plain canvas fallback)
   const placedLabels = [];
   pts.forEach((pt, idx) => {
     const color = CAT_COLOR[pt.p.cat] || "#d96b4d";
@@ -2614,21 +2909,42 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum) {
 document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const city = getCity();
   const dm = loadDayMap(city.id);
-  const routePlaces = (activeDayFilter === 0
-    ? routeIds
-    : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter)
-  ).map(id => getPlace(id)).filter(Boolean);
-  const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
-  const msg = document.getElementById("shareMsg");
-  if (!routePlaces.length) {
-    msg.textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
+  if (!routeIds.length) {
+    document.getElementById("shareMsg").textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
     return;
   }
+  const daySource = activeDayFilter > 0
+    ? routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter)
+    : routeIds;
+  const sourceIds = daySource.length ? daySource : routeIds;
+  const routePlaces = sourceIds.map(id => getPlace(id)).filter(Boolean);
+  const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
+  const msg = document.getElementById("shareMsg");
   const brief = loadTripBrief();
+  const bgUrl = findCityWatercolorBg(city.label);
   const presetMapUrl = findPresetWatercolorMap(city.label);
   const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
   const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
-  if (presetMapUrl) {
+  const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
+  if (bgImg) {
+    // 1) Dynamic Hybrid Watercolor Map (부산 · 후쿠오카 · 오사카):
+    //    clean text-free watercolor illustration + the user's real registered pins, winding route & day tabs
+    drawInstantHanddrawnMap(city, routePlaces, brief, 0, bgImg);
+    const cv = document.getElementById("hdCanvas");
+    if (cv) {
+      try {
+        const dataUrl = cv.toDataURL("image/jpeg", 0.82);
+        const nid = "hd_" + Date.now();
+        const list = loadSavedHdMaps();
+        list.unshift({ id: nid, title: title + " · 수채화 완성본", img: dataUrl });
+        saveSavedHdMaps(list);
+        renderSavedHdMaps();
+        openHdLightbox(dataUrl, title + " · 수채화 완성본", nid, { cityId: city.id, baseTitle: title + " · 수채화 완성본", day: 0 });
+        playMeow();
+      } catch (e) {}
+    }
+  } else if (presetMapUrl) {
+    // 2) Preset static watercolor map (시모노세키 등)
     const nid = "hd_" + Date.now();
     try {
       const list = loadSavedHdMaps();
@@ -2639,6 +2955,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     openHdLightbox(presetMapUrl, title + " · 수채화 완성본", nid);
     playMeow();
   } else {
+    // 3) Plain Canvas hand-drawn fallback for cities without a watercolor bg yet
     drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
     const cv = document.getElementById("hdCanvas");
     if (cv) {
@@ -2663,9 +2980,9 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
-    msg.textContent = "아래에 손그림 경로 지도 바로 띄웠어! (요청 문구도 복사 완료)";
+    msg.textContent = "경로를 저장하고 완성 수채화 지도를 띄웠어! (요청 문구도 복사 완료)";
   } catch (e) {
-    msg.textContent = "아래에 손그림 경로 지도 바로 띄웠어!";
+    msg.textContent = "경로를 저장하고 완성 수채화 지도를 띄웠어!";
   }
 });
 const SAVED_HDMAPS_KEY = "mynearkok_saved_hdmaps_v1";
@@ -2679,15 +2996,98 @@ function saveSavedHdMaps(arr) {
   try { localStorage.setItem(SAVED_HDMAPS_KEY, JSON.stringify(arr.slice(0, 10))); } catch (e) {}
 }
 let activeLightboxId = null;
-function openHdLightbox(imgSrc, titleText, itemId) {
+let hdLbDynamic = null; // { cityId, baseTitle, day } while the popup shows the dynamic hybrid watercolor map
+function getCityRouteForDay(cityId, day) {
+  const city = getAllCities()[cityId];
+  if (!city) return [];
+  const all = city.places.concat(loadAutoPlaces(cityId), loadCustomPlaces(cityId));
+  const dm = loadDayMap(cityId);
+  const route = (cityId === currentCityId) ? routeIds.slice() : loadRoute(cityId);
+  const ids = day === 0 ? route : route.filter(id => getPlaceDay(cityId, id, dm) === day);
+  return ids.map(id => all.find(p => p.id === id)).filter(Boolean);
+}
+function renderHdLbDayTabs() {
+  const box = document.getElementById("hdLbDayTabs");
+  if (!box) return;
+  if (!hdLbDynamic) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const cid = hdLbDynamic.cityId;
+  const city = getAllCities()[cid];
+  if (!city) { box.style.display = "none"; return; }
+  const dm = loadDayMap(cid);
+  const route = (cid === currentCityId) ? routeIds.slice() : loadRoute(cid);
+  const usedDays = route.length ? route.map(id => getPlaceDay(cid, id, dm)) : [1];
+  const maxDay = Math.max(1, getTotalDays(), ...usedDays);
+  const tabs = [{ d: 0, label: "전체", cnt: route.length }];
+  for (let d = 1; d <= maxDay; d++) {
+    tabs.push({ d, label: d + "일차", cnt: route.filter(id => getPlaceDay(cid, id, dm) === d).length });
+  }
+  box.style.display = "flex";
+  box.innerHTML = tabs.map(t => {
+    const on = hdLbDynamic.day === t.d;
+    return '<button type="button" data-hd-day="' + t.d + '" style="padding:8px 16px;border-radius:999px;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;border:'
+      + (on ? '0;background:#d96b4d;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.28)' : '1.5px solid #f7e6cf;background:rgba(255,250,244,.94);color:#5a4335')
+      + ';">' + escapeHtml(t.label) + (t.cnt > 0 ? ' <span style="opacity:.7;font-weight:700;">' + t.cnt + '</span>' : '') + '</button>';
+  }).join("");
+  box.querySelectorAll("[data-hd-day]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const d = Number(btn.dataset.hdDay);
+      if (!hdLbDynamic || hdLbDynamic.day === d) return;
+      playMeow();
+      selectHdLightboxDay(d);
+    });
+  });
+}
+async function selectHdLightboxDay(day) {
+  if (!hdLbDynamic) return;
+  hdLbDynamic.day = day;
+  renderHdLbDayTabs();
+  const cid = hdLbDynamic.cityId;
+  const city = getAllCities()[cid];
+  const img = document.getElementById("hdLightboxImg");
+  const empty = document.getElementById("hdLbEmptyNotice");
+  const ttl = document.getElementById("hdLightboxTitle");
+  if (!city) return;
+  const places = getCityRouteForDay(cid, day);
+  const suffix = day > 0 ? (" · " + day + "일차") : "";
+  if (!places.length) {
+    // cute soft empty notice inside the popup
+    if (img) img.style.display = "none";
+    if (empty) empty.style.display = "block";
+    if (ttl) ttl.textContent = hdLbDynamic.baseTitle + suffix;
+    return;
+  }
+  if (img) img.style.display = "";
+  if (empty) empty.style.display = "none";
+  const bgUrl = findCityWatercolorBg(city.label);
+  const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
+  drawInstantHanddrawnMap(city, places, loadTripBrief(), day, bgImg);
+  const cv = document.getElementById("hdCanvas");
+  if (!cv) return;
+  try {
+    const url = cv.toDataURL("image/jpeg", 0.8);
+    if (img) { img.style.transition = "none"; img.src = url; img.style.opacity = "1"; img.style.transform = "scale(1)"; }
+    if (ttl) { ttl.style.transition = "none"; ttl.textContent = hdLbDynamic.baseTitle + suffix; ttl.style.opacity = "1"; }
+    if (activeLightboxId) {
+      const list = loadSavedHdMaps().map(x => x.id === activeLightboxId ? Object.assign({}, x, { img: url, title: hdLbDynamic.baseTitle + suffix }) : x);
+      saveSavedHdMaps(list);
+      renderSavedHdMaps();
+    }
+  } catch (e) {}
+}
+function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
   const lb = document.getElementById("hdLightbox");
   const img = document.getElementById("hdLightboxImg");
   const ttl = document.getElementById("hdLightboxTitle");
   const toast = document.getElementById("hdFinishToast");
   if (!lb || !img) return;
   activeLightboxId = itemId || null;
+  hdLbDynamic = dynamic ? Object.assign({ day: 0 }, dynamic) : null;
   img.src = imgSrc;
+  img.style.display = "";
+  const empty = document.getElementById("hdLbEmptyNotice");
+  if (empty) empty.style.display = "none";
   if (ttl) ttl.textContent = titleText || "";
+  renderHdLbDayTabs();
   // Stage 1: hide map first so big "완성~!" shines alone in the center!
   img.style.transition = "none";
   img.style.opacity = "0";
@@ -2729,13 +3129,31 @@ function openHdLightbox(imgSrc, titleText, itemId) {
     lb.style.display = "none";
     setPage("map");
   });
-  if (redrawBtn) redrawBtn.addEventListener("click", () => {
+  if (redrawBtn) redrawBtn.addEventListener("click", async () => {
+    const toast = document.getElementById("hdFinishToast");
+    const pulseToast = () => {
+      if (!toast) return;
+      toast.style.transition = "none"; toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.65)";
+      void toast.offsetWidth;
+      toast.style.transition = "opacity .35s ease,transform .42s cubic-bezier(.22,1.45,.36,1)";
+      toast.style.opacity = "1"; toast.style.transform = "translate(-50%,-50%) scale(1.06)";
+      setTimeout(() => { toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.92)"; }, 1500);
+    };
+    if (hdLbDynamic) {
+      // Dynamic hybrid watercolor map: redraw the currently selected day tab view
+      await selectHdLightboxDay(hdLbDynamic.day);
+      pulseToast();
+      playMeow();
+      return;
+    }
     const city = getCity();
     const dm = loadDayMap(city.id);
     const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
       .map(id => getPlace(id)).filter(Boolean);
     if (!places.length) return;
-    drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter);
+    const bgUrl = findCityWatercolorBg(city.label);
+    const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
+    drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
     const cv = document.getElementById("hdCanvas");
     if (!cv) return;
     const newUrl = cv.toDataURL("image/jpeg", 0.78);
@@ -2746,14 +3164,7 @@ function openHdLightbox(imgSrc, titleText, itemId) {
       saveSavedHdMaps(list);
       renderSavedHdMaps();
     }
-    const toast = document.getElementById("hdFinishToast");
-    if (toast) {
-      toast.style.transition = "none"; toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.65)";
-      void toast.offsetWidth;
-      toast.style.transition = "opacity .35s ease,transform .42s cubic-bezier(.22,1.45,.36,1)";
-      toast.style.opacity = "1"; toast.style.transform = "translate(-50%,-50%) scale(1.06)";
-      setTimeout(() => { toast.style.opacity = "0"; toast.style.transform = "translate(-50%,-50%) scale(.92)"; }, 1500);
-    }
+    pulseToast();
     playMeow();
   });
 })();
@@ -2794,7 +3205,7 @@ function renderSavedHdMaps() {
 }
 renderSavedHdMaps();
 
-document.getElementById("hdSaveBtn").addEventListener("click", () => {
+document.getElementById("hdSaveBtn").addEventListener("click", async () => {
   const cv = document.getElementById("hdCanvas");
   const msg = document.getElementById("shareMsg");
   if (!cv) return;
@@ -2804,8 +3215,11 @@ document.getElementById("hdSaveBtn").addEventListener("click", () => {
     const dm = loadDayMap(city.id);
     const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
       .map(id => getPlace(id)).filter(Boolean);
+    let bgImg = null;
     if (places.length) {
-      drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter);
+      const bgUrl = findCityWatercolorBg(city.label);
+      bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
+      drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
     }
     const dataUrl = cv.toDataURL("image/jpeg", 0.82);
     const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
@@ -2815,7 +3229,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", () => {
     list.unshift({ id: nid, title, img: dataUrl });
     saveSavedHdMaps(list);
     renderSavedHdMaps();
-    openHdLightbox(dataUrl, title, nid);
+    openHdLightbox(dataUrl, title, nid, (bgImg && places.length) ? { cityId: city.id, baseTitle: title, day: activeDayFilter } : null);
     if (msg) msg.textContent = "✅ 앱 안에 저장 완료! 아래 [앱에 저장한 그림지도]에서 언제든 크게 볼 수 있어.";
     playMeow();
   } catch (e) {
