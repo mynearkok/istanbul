@@ -6474,9 +6474,9 @@ renderAll();
 (function () {
   if (!("serviceWorker" in navigator)) return;
   if (location.protocol !== "https:" && location.hostname !== "localhost") return;
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js").catch(function () {});
-  });
+  // Register right away (this script sits at the end of <body>): waiting for
+  // window.load can stall behind slow third-party tiles/fonts.
+  navigator.serviceWorker.register("./sw.js").catch(function () {});
 })();
 </script>
 </body>
