@@ -1337,8 +1337,8 @@ function interpStops(stops, v) {
   }
   return stops[stops.length - 1][1];
 }
-function projectToWholePicture(lat, lng) {
-  const whole = wholePictureMap(getCity());
+function projectToWholePicture(lat, lng, city) {
+  const whole = wholePictureMap(city || getCity());
   if (!whole || !whole.frame || typeof lat !== "number" || typeof lng !== "number") return null;
   const f = whole.frame;
   let x, y;
@@ -2920,7 +2920,7 @@ function renderDayTabs(city, dm) {
     + escapeHtml(t.label) + '</button>'
   ).join("");
   box.querySelectorAll("[data-day-tab]").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       activeDayFilter = Number(btn.dataset.dayTab);
       renderRouteTray();
       const previewCard = document.getElementById("handdrawnPreviewCard");
@@ -2928,7 +2928,10 @@ function renderDayTabs(city, dm) {
         const filtered = activeDayFilter === 0
           ? routeIds.map(id => getPlace(id)).filter(Boolean)
           : routeIds.filter(id => getPlaceDay(city.id, id, loadDayMap(city.id)) === activeDayFilter).map(id => getPlace(id)).filter(Boolean);
-        if (filtered.length) drawInstantHanddrawnMap(city, filtered, loadTripBrief(), activeDayFilter);
+        if (filtered.length) {
+          const bgImg = await resolveFinishedBgImg(city, filtered, loadTripBrief());
+          drawInstantHanddrawnMap(city, filtered, loadTripBrief(), activeDayFilter, bgImg);
+        }
       }
     });
   });
@@ -3715,10 +3718,14 @@ function wrapCanvasText(ctx, text, maxW, maxLines) {
 }
 
 function finishedBgUrl(city) {
-  // Watercolor terrain for the finished map: clean hybrid bg first, then the
-  // city's own illustrated image, then a text-free preset illustration matched
-  // by label (e.g. a user-made 제주 city reuses map-jeju.png). The Shimonoseki
-  // preset already has baked-in labels, so it is never used as a background.
+  // Finished map background = the SAME picture shown on the picture-map
+  // screen (2026-12-28 request): wholePictureMap is the single source for
+  // both, so 제주 uses map-jeju.png and 오사카 uses map-osaka.png (not the
+  // separate osaka-bg.jpg) in the final map too, including user-made cities
+  // matched by title/query/centre coordinates. The Shimonoseki preset has
+  // baked-in labels and no picture-map screen, so it is never a background.
+  const whole = wholePictureMap(city);
+  if (whole && whole.url) return whole.url;
   if (String(city.label || "").includes("시모노세키")) return findCityWatercolorBg(city.label);
   return findCityWatercolorBg(city.label)
     || (city.mode === "illust" ? city.img : null)
@@ -3730,7 +3737,7 @@ async function resolveFinishedBgImg(city, places, brief) {
   const bgUrl = finishedBgUrl(city);
   if (bgUrl) {
     const img = await loadImageAsync(bgUrl);
-    if (img) return img;
+    if (img) { img._finishedBgUrl = bgUrl; return img; }
   }
   if (places && places.length) {
     const aiUrl = await tryFetchAiWatercolorBg(city, places, brief);
@@ -4039,10 +4046,35 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const MAP = { x: 36, y: 146, w: W - 72, h: 782 };
   ctx.save();
   rr(MAP.x, MAP.y, MAP.w, MAP.h, 26); ctx.clip();
-  if (bgImg) {
+  // Same picture as the picture-map screen: show it WHOLE (contain) so
+  // nothing is cropped away, over a faded cover copy filling the frame.
+  const wholePicEarly = wholePictureMap(city);
+  const isScreenPicture = Boolean(bgImg && wholePicEarly
+    && String(bgImg._finishedBgUrl || "").replace(/^\.\//, "") === wholePicEarly.url);
+  let bgRect = null;
+  if (bgImg && isScreenPicture) {
+    const coverSc = Math.max(MAP.w / bgImg.width, MAP.h / bgImg.height);
+    const cw = bgImg.width * coverSc, ch = bgImg.height * coverSc;
+    ctx.save();
+    ctx.globalAlpha = 0.32;
+    ctx.drawImage(bgImg, MAP.x + (MAP.w - cw) / 2, MAP.y + (MAP.h - ch) / 2, cw, ch);
+    ctx.restore();
+    ctx.fillStyle = "rgba(252,246,236,0.45)";
+    ctx.fillRect(MAP.x, MAP.y, MAP.w, MAP.h);
+    const sc = Math.min(MAP.w / bgImg.width, MAP.h / bgImg.height);
+    const dw = bgImg.width * sc, dh = bgImg.height * sc;
+    bgRect = { x: MAP.x + (MAP.w - dw) / 2, y: MAP.y + (MAP.h - dh) / 2, w: dw, h: dh };
+    ctx.save();
+    ctx.shadowColor = "rgba(61,44,36,0.35)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+    ctx.drawImage(bgImg, bgRect.x, bgRect.y, dw, dh);
+    ctx.restore();
+    ctx.fillStyle = "rgba(252,246,236,0.08)";
+    ctx.fillRect(bgRect.x, bgRect.y, dw, dh);
+  } else if (bgImg) {
     const sc = Math.max(MAP.w / bgImg.width, MAP.h / bgImg.height);
     const dw = bgImg.width * sc, dh = bgImg.height * sc;
-    ctx.drawImage(bgImg, MAP.x + (MAP.w - dw) / 2, MAP.y + (MAP.h - dh) / 2, dw, dh);
+    bgRect = { x: MAP.x + (MAP.w - dw) / 2, y: MAP.y + (MAP.h - dh) / 2, w: dw, h: dh };
+    ctx.drawImage(bgImg, bgRect.x, bgRect.y, dw, dh);
     ctx.fillStyle = "rgba(252,246,236,0.12)";
     ctx.fillRect(MAP.x, MAP.y, MAP.w, MAP.h);
   } else {
@@ -4055,11 +4087,17 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   // Illustrated cities: x/y are positions on the city image itself.
   const useXY = city.mode === "illust" && places.every(p => typeof p.x === "number" && typeof p.y === "number");
   const hasGeo = places.every(p => typeof p.lat === "number" && typeof p.lng === "number");
+  // When the background is the picture-map screen's own picture, geo pins
+  // are projected through that picture's frame (same spots as on screen)
+  // instead of spreading the route bounds across the whole picture.
+  const wholePic = wholePicEarly;
+  const useWholeFrame = Boolean(isScreenPicture && bgRect && wholePic && wholePic.frame) && hasGeo && !useXY;
+  const picRect = (isScreenPicture && bgRect) ? bgRect : MAP;
   const padX = 130, padTop = 105, padBot = 95;
   let pts = [];
   let geoProject = null;
   if (useXY) {
-    pts = places.map(p => ({ p, x: MAP.x + (p.x / 100) * MAP.w, y: MAP.y + (p.y / 100) * MAP.h }));
+    pts = places.map(p => ({ p, x: picRect.x + (p.x / 100) * picRect.w, y: picRect.y + (p.y / 100) * picRect.h }));
     if (hasGeo && places.length >= 2) {
       // Road geometry -> illustration x/y via the route places' bounds (same as live map)
       const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
@@ -4070,10 +4108,18 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       const minY = Math.min(...ys), maxY = Math.max(...ys);
       const spanLat = Math.max(0.001, maxLat - minLat), spanLng = Math.max(0.001, maxLng - minLng);
       geoProject = g => ({
-        x: MAP.x + ((minX + ((g[1] - minLng) / spanLng) * Math.max(4, maxX - minX)) / 100) * MAP.w,
-        y: MAP.y + ((minY + (1 - (g[0] - minLat) / spanLat) * Math.max(4, maxY - minY)) / 100) * MAP.h
+        x: picRect.x + ((minX + ((g[1] - minLng) / spanLng) * Math.max(4, maxX - minX)) / 100) * picRect.w,
+        y: picRect.y + ((minY + (1 - (g[0] - minLat) / spanLat) * Math.max(4, maxY - minY)) / 100) * picRect.h
       });
     }
+  } else if (useWholeFrame) {
+    geoProject = g => {
+      const q = projectToWholePicture(g[0], g[1], city);
+      return q
+        ? { x: bgRect.x + (q.x / 100) * bgRect.w, y: bgRect.y + (q.y / 100) * bgRect.h }
+        : { x: MAP.x + MAP.w / 2, y: MAP.y + MAP.h / 2 };
+    };
+    pts = places.map(p => Object.assign({ p }, geoProject([p.lat, p.lng])));
   } else if (hasGeo && places.length >= 2) {
     const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
     const minLat = Math.min(...lats), maxLat = Math.max(...lats);
@@ -4098,8 +4144,9 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       y: MAP.y + MAP.h * 0.5 + (i % 2 === 0 ? -70 : 70)
     }));
   }
-  // Gentle pin repulsion only when pins would stack (keeps illustrated alignment otherwise)
-  if (!useXY) {
+  // Gentle pin repulsion only when pins would stack (keeps illustrated /
+  // picture-frame alignment otherwise)
+  if (!useXY && !useWholeFrame) {
     const minDist = 92;
     for (let pass = 0; pass < 26; pass++) {
       for (let i = 0; i < pts.length; i++) {
@@ -4133,7 +4180,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
       road = cachedRoadRoute(places.map(p => [p.lat, p.lng]));
       if (road && road.points && road.points.length >= 2) {
         roadLine = road.points.map(g => geoProject(g));
-        if (useXY && road.legs && road.legs.length) {
+        if ((useXY || useWholeFrame) && road.legs && road.legs.length) {
           roadLine = warpRoadToPins(roadLine, road.legs, pts, places.map(pl => geoProject([pl.lat, pl.lng])));
         }
         roadLine = roadLine.map(q => ({
@@ -4508,7 +4555,7 @@ async function selectHdLightboxDay(day) {
   }
   if (img) img.style.display = "";
   if (empty) empty.style.display = "none";
-  const bgImg = await resolveFinishedBgImg(city, routePlaces, brief);
+  const bgImg = await resolveFinishedBgImg(city, places, loadTripBrief());
   drawInstantHanddrawnMap(city, places, loadTripBrief(), day, bgImg);
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;
