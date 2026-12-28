@@ -1362,18 +1362,82 @@ async function fetchAutoNearby(city, useMapCenter) {
   if (currentCityId === city.id) renderAll();
 }
 
+const CITY_ALIAS_KO = {
+  "나트랑": "Nha Trang, Vietnam", "냐짱": "Nha Trang, Vietnam",
+  "다낭": "Da Nang, Vietnam", "푸꾸옥": "Phu Quoc, Vietnam",
+  "하노이": "Hanoi, Vietnam", "호치민": "Ho Chi Minh City, Vietnam",
+  "호이안": "Hoi An, Vietnam", "달랏": "Da Lat, Vietnam",
+  "방콕": "Bangkok, Thailand", "치앙마이": "Chiang Mai, Thailand", "푸켓": "Phuket, Thailand",
+  "세부": "Cebu, Philippines", "보라카이": "Boracay, Philippines", "보홀": "Bohol, Philippines",
+  "괌": "Guam", "사이판": "Saipan", "발리": "Bali, Indonesia",
+  "싱가포르": "Singapore", "홍콩": "Hong Kong", "마카오": "Macau",
+  "코타키나발루": "Kota Kinabalu, Malaysia", "쿠알라룸푸르": "Kuala Lumpur, Malaysia",
+  "대만": "Taipei, Taiwan", "타이베이": "Taipei, Taiwan", "타이중": "Taichung, Taiwan", "가오슝": "Kaohsiung, Taiwan",
+  "상하이": "Shanghai, China", "베이징": "Beijing, China", "칭다오": "Qingdao, China", "장가계": "Zhangjiajie, China",
+  "삿포로": "Sapporo, Japan", "오키나와": "Okinawa, Japan", "나고야": "Nagoya, Japan",
+  "교토": "Kyoto, Japan", "고베": "Kobe, Japan", "나라": "Nara, Japan",
+  "유후인": "Yufuin, Japan", "벳푸": "Beppu, Japan", "시모노세키": "Shimonoseki, Japan",
+  "후쿠오카": "Fukuoka, Japan", "오사카": "Osaka, Japan", "도쿄": "Tokyo, Japan",
+  "마라도": "Marado, Jeju, Korea", "우도": "Udo, Jeju, Korea",
+  "런던": "London, UK", "파리": "Paris, France", "로마": "Rome, Italy",
+  "바르셀로나": "Barcelona, Spain", "프라하": "Prague, Czechia",
+  "하와이": "Honolulu, Hawaii, USA", "뉴욕": "New York, USA", "시드니": "Sydney, Australia"
+};
+async function nominatimOne(q) {
+  try {
+    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en,ko&q=" + encodeURIComponent(q);
+    const res = await fetch(url);
+    const data = await res.json();
+    if (Array.isArray(data) && data.length > 0) {
+      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), zoom: 13 };
+    }
+  } catch (e) {}
+  return null;
+}
 async function geocodePlace(query) {
   const clean = query.trim();
   if (KNOWN_COORDS[clean]) {
     const [lat, lng, zoom] = KNOWN_COORDS[clean];
     return { lat, lng, zoom };
   }
+  const alias = CITY_ALIAS_KO[clean];
+  if (alias) {
+    const ah = await nominatimOne(alias);
+    if (ah) return ah;
+  }
+  const direct = await nominatimOne(clean);
+  if (direct) return direct;
+  // Auto-translate Korean place name -> English and retry Nominatim
+  if (/[가-힣]/.test(clean)) {
+    try {
+      const tu = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=" + encodeURIComponent(clean);
+      const tr = await fetch(tu);
+      const td = await tr.json();
+      const enName = (td && Array.isArray(td[0]) ? td[0].map(part => part[0] || "").join("") : "").trim();
+      if (enName && enName.toLowerCase() !== clean.toLowerCase()) {
+        const eh = await nominatimOne(enName);
+        if (eh) return eh;
+      }
+    } catch (e) {}
+  }
+  // Final backup: Google Places API (New) text search
   try {
-    const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ko&q=" + encodeURIComponent(clean);
-    const res = await fetch(url);
-    const data = await res.json();
-    if (Array.isArray(data) && data.length > 0) {
-      return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon), zoom: 13 };
+    const apiKey = getGPlacesKey();
+    if (apiKey) {
+      const gr = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": "places.location"
+        },
+        body: JSON.stringify({ textQuery: alias || clean, languageCode: "ko", maxResultCount: 1 })
+      });
+      const gd = await gr.json();
+      const loc = gd && gd.places && gd.places[0] && gd.places[0].location;
+      if (loc && typeof loc.latitude === "number" && typeof loc.longitude === "number") {
+        return { lat: loc.latitude, lng: loc.longitude, zoom: 13 };
+      }
     }
   } catch (e) {}
   return null;
