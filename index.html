@@ -746,7 +746,6 @@
 
     <button type="button" class="ts-go-btn" id="tsGoBtn">내 여행 지도 콕! 시작하기</button>
     <p class="ts-msg" id="tsMsg" aria-live="polite"></p>
-    <button type="button" class="ts-skip-btn" id="tsSkipBtn" style="width:100%;margin-top:8px;padding:13px 16px;border-radius:12px;border:2px solid #d96b4d;background:#fff4eb;color:#8a3d1f;font-size:14.5px;font-weight:900;text-decoration:none;cursor:pointer;">🗺️ 내가 만들던 지도 이어보기</button>
   </section>
 
   <div class="trip-brief-bar" id="tripBriefBar">
@@ -787,7 +786,6 @@
         <div class="pick-banner">지도에서 놓을 자리를 콕 찍어 봐!</div>
         <button type="button" class="focus-chip" id="focusClearBtn">✕ 전체 핀 보기</button>
         <button type="button" class="nearby-toggle-chip" id="nearbyToggleBtn" aria-pressed="true"></button>
-        <button type="button" class="map-view-toggle-chip" id="mapViewToggleBtn"></button>
         <div class="map-action-bar show" id="mapActionBar">
           <button type="button" id="mapNearbyBtn">↻ 주변 불러오기</button>
           <button type="button" id="mapPickBtn">📍 지도에서 찍기</button>
@@ -941,7 +939,7 @@ const BUILTIN_CITIES = {
   daebudo_art: {
     id: "daebudo_art", mode: "illust", label: "대부도(손그림)", img: "map-daebudo.png", center: [37.235, 126.592], zoom: 12,
     title: "MyNear콕 대부도 관광안내도",
-    sub: "안산시 공식 관광안내도 참고 · 실제 대표 건물과 풍경을 담은 손그림 지도",
+    sub: "안산시 공식 관광안내도 참고 · 대부도 대표 명소",
     querySuffix: "대부도 안산",
     defaultRoute: ["da1", "da2", "da3", "da4"],
     presets: [
@@ -1002,7 +1000,7 @@ const BUILTIN_CITIES = {
   istanbul: {
     id: "istanbul", mode: "illust", label: "이스탄불", center: [41.0151, 28.9795], zoom: 11,
     title: "MyNear콕 이스탄불 지도",
-    sub: "귀여운 손그림 지도 · 이스탄불 대표 12곳",
+    sub: "실제 지도 · 이스탄불 대표 12곳",
     img: "map.png", querySuffix: "Istanbul",
     defaultRoute: ["i1", "i2", "i4", "i8"],
     presets: [
@@ -1028,7 +1026,7 @@ const BUILTIN_CITIES = {
   seoul: {
     id: "seoul", mode: "illust", label: "서울", center: [37.5665, 126.9780], zoom: 11,
     title: "MyNear콕 서울 지도",
-    sub: "귀여운 손그림 지도 · 서울 대표 13곳",
+    sub: "실제 지도 · 서울 대표 13곳",
     img: "map-seoul.png", querySuffix: "Seoul",
     defaultRoute: ["s1", "s2", "s4", "s6"],
     presets: [
@@ -1055,7 +1053,7 @@ const BUILTIN_CITIES = {
   jeju: {
     id: "jeju", mode: "illust", label: "제주", center: [33.38, 126.55], zoom: 10,
     title: "MyNear콕 제주 지도",
-    sub: "귀여운 손그림 지도 · 제주 대표 9곳",
+    sub: "실제 지도 · 제주 대표 9곳",
     img: "map-jeju.png", querySuffix: "Jeju Island",
     defaultRoute: ["j1", "j2", "j4", "j5"],
     presets: [
@@ -1078,7 +1076,7 @@ const BUILTIN_CITIES = {
   osaka: {
     id: "osaka", mode: "illust", label: "오사카", center: [34.6937, 135.5023], zoom: 12,
     title: "MyNear콕 오사카 지도",
-    sub: "귀여운 손그림 지도 · 오사카 대표 8곳",
+    sub: "실제 지도 · 오사카 대표 8곳",
     img: "map-osaka.png", querySuffix: "Osaka",
     defaultRoute: ["o1", "o2", "o3", "o4"],
     presets: [
@@ -1100,7 +1098,7 @@ const BUILTIN_CITIES = {
   shinjuku: {
     id: "shinjuku", mode: "illust", label: "신주쿠", center: [35.6938, 139.7034], zoom: 14,
     title: "MyNear콕 신주쿠 지도",
-    sub: "귀여운 손그림 지도 · 신주쿠 대표 7곳",
+    sub: "실제 지도 · 신주쿠 대표 7곳",
     img: "map-shinjuku.png", querySuffix: "Shinjuku Tokyo",
     defaultRoute: ["n1", "n2", "n3", "n4"],
     presets: [
@@ -3549,9 +3547,6 @@ document.getElementById("nearbyToggleBtn").addEventListener("click", () => {
   renderAll(true); // toggling nearby pins keeps the current pan/zoom
 });
 
-document.getElementById("mapViewToggleBtn").addEventListener("click", () => {
-  setMapView(effectiveMapMode() === "illust" ? "osm" : "illust");
-});
 document.getElementById("mapNearbyBtn").addEventListener("click", (e) => {
   e.stopPropagation();
   document.getElementById("reloadNearbyBtn").click();
