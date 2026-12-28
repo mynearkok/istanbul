@@ -126,8 +126,8 @@
 
   /* Layout */
   html, body { max-width: 100%; overflow-x: hidden; }
-  .main-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 100%; }
-  .main-grid > * { min-width: 0; max-width: 100%; }
+  .main-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; max-width: 100%; align-items: start; }
+  .main-grid > * { min-width: 0; max-width: 100%; align-self: start; }
   @media (min-width: 780px) {
     .main-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: start; }
   }
@@ -138,10 +138,13 @@
     min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box;
   }
   .map-wrap {
-    position: relative; width: 100%;
+    /* Fixed height: a nearby load (long list below) must never shrink
+       the map area itself (2026-12-28 "주변 불러오기 지도 작아져"). */
+    position: relative; width: 100%; height: 390px; min-height: 390px; max-height: 390px; flex: none;
     border-radius: 13px; overflow: hidden; border: 1px solid var(--line);
     background: #efe6d6;
   }
+  @media (min-width: 780px) { .map-wrap { height: 470px; min-height: 470px; max-height: 470px; } }
   .map-wrap.picking { outline: 3px solid var(--purple); outline-offset: 2px; cursor: crosshair; }
   .pick-banner {
     display: none; position: absolute; left: 50%; top: 10px;
@@ -243,8 +246,11 @@
   }
 
   /* Real OpenStreetMap stage */
-  #osmStage { display: none; width: 100%; height: 390px; }
-  @media (min-width: 780px) { #osmStage { height: 470px; } }
+  #osmStage { display: none; width: 100%; height: 390px; min-height: 390px; max-height: 390px; flex: none; }
+  @media (min-width: 780px) { #osmStage { height: 470px; min-height: 470px; max-height: 470px; } }
+  /* Fixed list height: loading nearby places grows the list content,
+     not the page layout around the map. The list scrolls itself. */
+  #dirGrid { height: 460px; max-height: 460px; overflow-y: auto; overscroll-behavior: contain; }
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
@@ -1162,6 +1168,35 @@ let nearbyCenter = null; // {lat,lng} the last nearby load was centred on
 // Nearby loads NEVER refit the map (2026-12-28): pins are added on
 // whatever centre/zoom the user is already looking at, first load too.
 let courseFitSuppressedRouteKey = null; // pin tap / add / toggle: never reset the user's map view
+// Hard view lock around a nearby load: snapshot centre/zoom/size at the
+// start and restore them after rendering, so no async path (road-route
+// callback, filter reset, invalidateSize, list growth) can shrink or
+// refit the map the user is looking at (2026-12-28, still reported
+// after the fitBounds removal).
+let nearbyViewLock = null; // {center, zoom, w, h, until, interacted}
+function snapshotNearbyView() {
+  const wrap = document.getElementById("mapWrap");
+  nearbyViewLock = {
+    center: leafletMap ? leafletMap.getCenter() : null,
+    zoom: leafletMap ? leafletMap.getZoom() : null,
+    w: wrap ? wrap.clientWidth : 0,
+    h: wrap ? wrap.clientHeight : 0,
+    until: Date.now() + 30000,
+    interacted: false
+  };
+}
+function nearbyViewLocked() {
+  return Boolean(nearbyViewLock && Date.now() < nearbyViewLock.until);
+}
+function restoreNearbyView() {
+  if (!nearbyViewLocked() || !leafletMap || nearbyViewLock.interacted) return;
+  const c = leafletMap.getCenter(), z = leafletMap.getZoom();
+  const want = nearbyViewLock;
+  if (want.center && (Math.abs(c.lat - want.center.lat) > 1e-9
+      || Math.abs(c.lng - want.center.lng) > 1e-9 || z !== want.zoom)) {
+    leafletMap.setView(want.center, want.zoom, { animate: false });
+  }
+}
 let illustNearbyReprojectKey = null; // route key already re-projected with geocoded anchors
 let mapViewMode = null; // "illust" (whole picture map) | "osm" (real map); null = city default
 // Whole-area picture maps: the entire island/city illustration is the map
@@ -1314,7 +1349,7 @@ function setMapView(mode) {
     // Coming back to the real map keeps the exact centre/zoom.
     renderAll(true);
     setTimeout(() => {
-      if (leafletMap) { leafletMap.invalidateSize(); renderOsmMap(true); renderPinCallout(); }
+      if (leafletMap) { leafletMap.invalidateSize({ pan: false, animate: false }); renderOsmMap(true); renderPinCallout(); }
     }, 90);
   } else {
     renderAll(true); // picture map: pins only, nothing resets
@@ -1424,10 +1459,16 @@ function ensureLeaflet() {
     if (!isPicking || effectiveMapMode() !== "osm") return;
     setPickedOsmPos(e.latlng.lat, e.latlng.lng);
   });
-  leafletMap.on("dragstart", () => { userAdjustedMap = true; });
+  leafletMap.on("dragstart", () => {
+    userAdjustedMap = true;
+    if (nearbyViewLock) nearbyViewLock.interacted = true;
+  });
   leafletMap.on("zoomstart", () => {
     // Ignore zooms caused by our own fitBounds; a later zoom is the user's.
-    if (Date.now() - lastProgrammaticFitAt > 600) userAdjustedMap = true;
+    if (Date.now() - lastProgrammaticFitAt > 600) {
+      userAdjustedMap = true;
+      if (nearbyViewLock) nearbyViewLock.interacted = true;
+    }
   });
   leafletMap.on("zoomend", () => {
     if (effectiveMapMode() !== "osm") return;
@@ -1860,7 +1901,7 @@ function syncCityState() {
   if (viewMode === "osm" && Array.isArray(city.center)) {
     setTimeout(() => {
       if (!leafletMap) return;
-      leafletMap.invalidateSize();
+      leafletMap.invalidateSize({ pan: false, animate: false });
       leafletMap.setView(city.center, city.zoom || 12);
       renderOsmMap();
     }, 120);
@@ -1930,6 +1971,7 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
   if (!center || typeof center[0] !== "number" || typeof center[1] !== "number") return;
   autoLoadingCity = city.id;
   nearbyVisible = true;
+  snapshotNearbyView(); // centre/zoom/size before anything re-renders
   renderDirectory();
   const [lat, lng] = center;
   const q = '[out:json][timeout:18];('
@@ -2023,10 +2065,14 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
   if (currentCityId === city.id) {
     applyMapView();
     renderAll(true); // pins only; never shrink/refit the map
-    const wrap = document.getElementById("mapWrap");
-    if (wrap && autoPlaces.length && (useMapCenter || explicitCenter)) {
-      wrap.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    // No scrollIntoView here: the page jumping after a load read as
+    // the map shrinking/moving. Stay exactly where the user is, and
+    // restore the snapshot view now + after layout settles.
+    if (nearbyViewLock) nearbyViewLock.until = Date.now() + 6000;
+    restoreNearbyView();
+    requestAnimationFrame(restoreNearbyView);
+    setTimeout(restoreNearbyView, 150);
+    setTimeout(restoreNearbyView, 500);
   }
 }
 
@@ -2759,7 +2805,7 @@ function renderOsmMap(skipFit) {
         iconAnchor: [(size + 16) / 2, 8 + size * 0.72]
       });
       L.marker([fp.lat, fp.lng], { icon, zIndexOffset: 950 }).addTo(markerLayer);
-      if (!skipFit) leafletMap.setView([fp.lat, fp.lng], 14, { animate: true });
+      if (!skipFit && !nearbyViewLocked()) leafletMap.setView([fp.lat, fp.lng], 14, { animate: true });
       updateNearbyToggle();
       return;
     }
@@ -2780,6 +2826,7 @@ function renderOsmMap(skipFit) {
       // After a nearby load / pin tap the async road callback must
       // not shrink the view the user is looking at.
       if (courseFitSuppressedRouteKey === routeIds.join(",")) return;
+      if (nearbyViewLocked()) return; // nearby load in progress/just done
       lastProgrammaticFitAt = Date.now();
       const b = L.latLngBounds(points);
       pts.forEach(pt => b.extend(pt));
@@ -3389,6 +3436,7 @@ function renderDirectory() {
     row.addEventListener("click", (e) => {
       if (e.target.closest("[data-toggle]")) return;
       playMeow();
+      nearbyViewLock = null; // intentional focus move by the user
       selectedId = row.dataset.select;
       focusSingleId = row.dataset.select;
       pinCalloutVisible = true;
@@ -5607,7 +5655,7 @@ function setPage(page) {
   window.scrollTo({ top: 0, behavior: "smooth" });
   if (page === "map") {
     setTimeout(() => {
-      if (leafletMap) leafletMap.invalidateSize();
+      if (leafletMap) leafletMap.invalidateSize({ pan: false, animate: false });
       // Returning to the map tab keeps the user's centre/zoom; a
       // nearby load must never trigger an automatic fit/shrink.
       if (effectiveMapMode() === "osm") renderOsmMap(userAdjustedMap || autoPlaces.length > 0);
