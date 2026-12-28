@@ -71,20 +71,33 @@ async function generateWithOpenAI(prompt, apiKey) {
 }
 
 async function generateWithGemini(prompt, apiKey) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      instances: [{ prompt }],
-      parameters: { sampleCount: 1, aspectRatio: "3:2" },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini error ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  const b64 = data && data.predictions && data.predictions[0] && data.predictions[0].bytesBase64Encoded;
-  if (!b64) throw new Error("No image returned from Gemini Imagen");
-  return `data:image/png;base64,${b64}`;
+  const models = ["gemini-2.5-flash-image", "gemini-3.1-flash-image"];
+  let lastErr = "No Gemini image model succeeded";
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ["IMAGE", "TEXT"] },
+      }),
+    });
+    if (!res.ok) {
+      lastErr = `Gemini (${model}) error ${res.status}: ${await res.text()}`;
+      if (res.status === 404 || res.status === 429) continue;
+      throw new Error(lastErr);
+    }
+    const data = await res.json();
+    const parts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const imgPart = parts.find(p => p.inlineData && p.inlineData.data);
+    if (imgPart) {
+      const mime = imgPart.inlineData.mimeType || "image/png";
+      return `data:${mime};base64,${imgPart.inlineData.data}`;
+    }
+    lastErr = `No image returned from ${model}`;
+  }
+  throw new Error(lastErr);
 }
 
 async function hashKey(str) {

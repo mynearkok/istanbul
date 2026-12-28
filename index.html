@@ -2344,7 +2344,7 @@ document.getElementById("reloadNearbyBtn").addEventListener("click", () => {
 
 // Production AI Watercolor Map Server hook (Cloudflare Worker in /worker/map-generator.js)
 // Leave empty during free GitHub Pages test; paste deployed Worker URL to enable global AI generation.
-const AI_MAP_ENDPOINT = "";
+const AI_MAP_ENDPOINT = "https://mynearkok-map-gen.a20984317.workers.dev";
 async function tryFetchAiWatercolorBg(city, places, brief) {
   if (!AI_MAP_ENDPOINT) return null;
   try {
