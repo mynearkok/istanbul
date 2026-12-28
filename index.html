@@ -3972,6 +3972,20 @@ const CITY_WATERCOLOR_BG = {
   "오사카": "./assets/osaka-bg.jpg"
 };
 const _watercolorImgCache = {};
+const _catPinImgMap = {};
+const _CAT_PIN_SRCS = {
+  custom: "pin-custom.png",
+  visit: "pin-visit.png",
+  market: "pin-market.png",
+  exp: "pin-exp.png",
+  airbnb: "pin-airbnb.png",
+  near: "pin-near.png"
+};
+Object.keys(_CAT_PIN_SRCS).forEach(k => {
+  const im = new Image();
+  im.onload = () => { _catPinImgMap[k] = im; };
+  im.src = _CAT_PIN_SRCS[k];
+});
 function loadImageAsync(src) {
   if (!src) return Promise.resolve(null);
   if (_watercolorImgCache[src]) return _watercolorImgCache[src];
@@ -4734,18 +4748,40 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
     ctx.beginPath(); ctx.moveTo(pl.pt.x, pl.pt.y); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.restore();
   });
-  // numbered pins
+  // numbered cat pins (몽이·라미·명소·맛집·체험·숙소) with order badge
   pts.forEach((pt, idx) => {
     const color = idx === 0 ? "#2f6f68" : (CAT_COLOR[pt.p.cat] || "#d96b4d");
-    ctx.fillStyle = "rgba(61,44,36,0.18)";
-    ctx.beginPath(); ctx.ellipse(pt.x, pt.y + pinR + 4, pinR * 0.8, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
-    ctx.fillStyle = "#fff";
-    ctx.font = '800 ' + (dense ? 22 : 26) + 'px "Pretendard", sans-serif';
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
+    const catKey = _CAT_PIN_SRCS[pt.p.cat] ? pt.p.cat : (idx % 2 === 0 ? "custom" : "near");
+    const catIm = _catPinImgMap[catKey];
+    if (catIm && catIm.complete && catIm.naturalWidth > 0) {
+      const sz = dense ? 64 : 76;
+      ctx.save();
+      ctx.fillStyle = "rgba(61,44,36,0.22)";
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + sz * 0.44, sz * 0.34, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowColor = "rgba(61,44,36,0.32)";
+      ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+      ctx.drawImage(catIm, pt.x - sz / 2, pt.y - sz / 2 - 4, sz, sz);
+      ctx.restore();
+      // small crisp order number badge
+      const bx = pt.x + sz * 0.32, by = pt.y + sz * 0.24, br = dense ? 14 : 16;
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = '900 ' + (dense ? 16 : 18) + 'px "Pretendard", sans-serif';
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(idx + 1), bx, by + 1);
+    } else {
+      ctx.fillStyle = "rgba(61,44,36,0.18)";
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + pinR + 4, pinR * 0.8, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#fffdf8"; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = '800 ' + (dense ? 22 : 26) + 'px "Pretendard", sans-serif';
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
+    }
   });
   // labels on top
   placed.forEach(pl => {
