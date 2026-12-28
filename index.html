@@ -513,22 +513,17 @@
   /* Floating actions ON the picture map: load nearby + tap-to-pick,
      reachable without scrolling down to the panel. */
   .map-action-bar {
-    /* Raised well inside the map: at bottom:10px the buttons sat behind
-       the fixed bottom nav whenever the map's bottom edge reached the
-       viewport bottom (real-map route picking). */
-    position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
-    /* Above pins (z 3-30), callout (41), chips (600) and Leaflet panes,
-       and explicitly clickable: the picture/pin layers must never
-       swallow taps meant for these buttons. */
-    z-index: 1400; display: none; gap: 8px; max-width: calc(100% - 16px);
+    position: absolute; top: 10px; right: 10px; left: auto; bottom: auto; transform: none;
+    z-index: 1400; display: none; flex-direction: column; align-items: flex-end; gap: 5px;
+    max-width: calc(100% - 64px);
     pointer-events: auto;
   }
   .map-action-bar.show { display: flex; }
   .map-action-bar button {
-    min-height: 50px; padding: 12px 19px; border-radius: 999px; white-space: nowrap;
-    border: 2px solid #2b2420; background: rgba(255,253,249,0.98);
-    color: #2b2420; font-family: inherit; font-size: 14.5px; font-weight: 900;
-    cursor: pointer; box-shadow: 0 5px 16px rgba(43,36,32,0.3);
+    min-height: 28px; padding: 5px 10px; border-radius: 999px; white-space: nowrap;
+    border: 1.5px solid #2b2420; background: rgba(255,253,249,0.95);
+    color: #2b2420; font-family: inherit; font-size: 11px; font-weight: 800;
+    cursor: pointer; box-shadow: 0 2px 8px rgba(43,36,32,0.2);
     pointer-events: auto; touch-action: manipulation; position: relative; z-index: 1401;
   }
   .map-action-bar button:active { transform: scale(0.97); }
