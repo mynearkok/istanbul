@@ -792,7 +792,7 @@
           <button type="button" id="mapNearbyBtn">↻ 주변 불러오기</button>
           <button type="button" id="mapPickBtn">📍 지도에서 찍기</button>
         </div>
-        <div id="illustStage">
+        <div id="illustStage" style="display:none">
           <div id="illustZoomLayer">
             <img id="cityMapImg" src="map.png" alt="손그림 여행 지도">
             <svg id="routeSvg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
@@ -939,7 +939,7 @@ const KNOWN_COORDS = {
 
 const BUILTIN_CITIES = {
   daebudo_art: {
-    id: "daebudo_art", mode: "illust", label: "대부도(손그림)", img: "map-daebudo.png",
+    id: "daebudo_art", mode: "illust", label: "대부도(손그림)", img: "map-daebudo.png", center: [37.235, 126.592], zoom: 12,
     title: "MyNear콕 대부도 관광안내도",
     sub: "안산시 공식 관광안내도 참고 · 실제 대표 건물과 풍경을 담은 손그림 지도",
     querySuffix: "대부도 안산",
@@ -1000,7 +1000,7 @@ const BUILTIN_CITIES = {
     ]
   },
   istanbul: {
-    id: "istanbul", mode: "illust", label: "이스탄불",
+    id: "istanbul", mode: "illust", label: "이스탄불", center: [41.0151, 28.9795], zoom: 11,
     title: "MyNear콕 이스탄불 지도",
     sub: "귀여운 손그림 지도 · 이스탄불 대표 12곳",
     img: "map.png", querySuffix: "Istanbul",
@@ -1026,7 +1026,7 @@ const BUILTIN_CITIES = {
     ]
   },
   seoul: {
-    id: "seoul", mode: "illust", label: "서울",
+    id: "seoul", mode: "illust", label: "서울", center: [37.5665, 126.9780], zoom: 11,
     title: "MyNear콕 서울 지도",
     sub: "귀여운 손그림 지도 · 서울 대표 13곳",
     img: "map-seoul.png", querySuffix: "Seoul",
@@ -1053,7 +1053,7 @@ const BUILTIN_CITIES = {
     ]
   },
   jeju: {
-    id: "jeju", mode: "illust", label: "제주",
+    id: "jeju", mode: "illust", label: "제주", center: [33.38, 126.55], zoom: 10,
     title: "MyNear콕 제주 지도",
     sub: "귀여운 손그림 지도 · 제주 대표 9곳",
     img: "map-jeju.png", querySuffix: "Jeju Island",
@@ -1076,7 +1076,7 @@ const BUILTIN_CITIES = {
     ]
   },
   osaka: {
-    id: "osaka", mode: "illust", label: "오사카",
+    id: "osaka", mode: "illust", label: "오사카", center: [34.6937, 135.5023], zoom: 12,
     title: "MyNear콕 오사카 지도",
     sub: "귀여운 손그림 지도 · 오사카 대표 8곳",
     img: "map-osaka.png", querySuffix: "Osaka",
@@ -1098,7 +1098,7 @@ const BUILTIN_CITIES = {
     ]
   },
   shinjuku: {
-    id: "shinjuku", mode: "illust", label: "신주쿠",
+    id: "shinjuku", mode: "illust", label: "신주쿠", center: [35.6938, 139.7034], zoom: 14,
     title: "MyNear콕 신주쿠 지도",
     sub: "귀여운 손그림 지도 · 신주쿠 대표 7곳",
     img: "map-shinjuku.png", querySuffix: "Shinjuku Tokyo",
@@ -1204,14 +1204,11 @@ function wholePictureMap(city) {
   return hit || null;
 }
 function effectiveMapMode(city) {
-  city = city || getCity();
-  if (city.mode === "illust") return "illust";
-  // A city with a whole picture map (제주 island etc.) opens on the
-  // picture by default, even before syncCityState runs or after a
-  // restore path that never set mapViewMode. Only an explicit toggle
-  // to the real map ("osm") overrides that.
-  if (wholePictureMap(city)) return mapViewMode === "osm" ? "osm" : "illust";
-  return city.mode;
+  // Work screen is the real map only (2026-12-28 request): no picture
+  // map while picking/loading nearby/browsing, whatever the city type.
+  // The picture (map-jeju.png etc.) appears only on the finished/saved
+  // map, via finishedBgUrl()/wholePictureMap() below.
+  return "osm";
 }
 function clampIllustZoom() {
   const stage = document.getElementById("illustStage");
@@ -1288,7 +1285,7 @@ function applyMapView() {
   // Picture map is view-only (2026-12-28): no tap-to-pick there.
   // Picking lives on the real map only; entering the picture map
   // cancels any picking in progress.
-  const pictureViewOnly = (mode === "illust");
+  const pictureViewOnly = false; // real map only: picking always available
   if (pictureViewOnly && isPicking) {
     isPicking = false;
     const mw = document.getElementById("mapWrap");
@@ -1305,14 +1302,15 @@ function applyMapView() {
   if (panelPickBtn) panelPickBtn.style.display = pictureViewOnly ? "none" : "";
   const tgl = document.getElementById("mapViewToggleBtn");
   if (tgl) {
-    const canToggle = Boolean(whole) && city.mode === "osm";
-    tgl.className = "map-view-toggle-chip" + (canToggle ? " show" : "");
-    tgl.textContent = mode === "illust" ? "🗺 실제지도 보기" : "🎨 그림지도 보기";
+    // No picture-map toggle on the work screen (real map only).
+    tgl.className = "map-view-toggle-chip";
+    tgl.style.display = "none";
+    tgl.textContent = "";
   }
   return mode;
 }
 function setMapView(mode) {
-  mapViewMode = mode;
+  mapViewMode = "osm"; // work screen: real map only, ignore picture requests
   const applied = applyMapView();
   if (applied === "osm") {
     // Coming back to the real map: fit course + nearby pins once, fully
@@ -1351,8 +1349,8 @@ function projectToWholePicture(lat, lng, city) {
   } else y = f.top + ((f.north - lat) / (f.north - f.south)) * (f.bottom - f.top);
   return { x: Math.max(3.5, Math.min(96.5, x)), y: Math.max(4, Math.min(96, y)) };
 }
-function wholePictureLatLng(xPct, yPct) {
-  const whole = wholePictureMap(getCity());
+function wholePictureLatLng(xPct, yPct, city) {
+  const whole = wholePictureMap(city || getCity());
   if (!whole || !whole.frame) return null;
   const f = whole.frame;
   let lng, lat;
@@ -1837,18 +1835,35 @@ function syncCityState() {
   document.getElementById("mapWrap").classList.remove("picking");
   document.getElementById("pickMapBtn").classList.remove("active");
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
-  document.getElementById("pickCoordText").textContent = effectiveMapMode(city) === "osm"
-    ? "이름만 입력하면 실제 위치 자동 검색!"
-    : "그림지도는 보는 것만 돼. 찍기는 실제지도에서!";
+  document.getElementById("pickCoordText").textContent =
+    "이름만 입력하면 실제 위치 자동 검색!";
   document.getElementById("pageTitle").textContent = city.title;
   document.getElementById("pageSub").textContent = city.sub;
   document.title = city.title;
 
-  // Cities with a whole picture map (e.g. 제주 island illustration) open
-  // on that picture; the toggle chip switches to the real map.
-  mapViewMode = wholePictureMap(city) ? "illust" : city.mode;
+  // Every city opens on the real map (picture only on the finished map).
+  mapViewMode = "osm";
+  // Preset/custom places that only carry picture x/y get approximate
+  // lat/lng from the picture frame so their pins stand on the real map
+  // right away; roadRouteForPlaces() geocodes over these approximations
+  // before any road/finished-map drawing.
+  allPlaces().forEach(pl => {
+    if ((typeof pl.lat !== "number" || typeof pl.lng !== "number")
+        && typeof pl.x === "number" && typeof pl.y === "number") {
+      const ll = wholePictureLatLng(pl.x, pl.y, city);
+      if (ll) { pl.lat = ll.lat; pl.lng = ll.lng; pl._approxGeo = true; }
+    }
+  });
   const viewMode = applyMapView();
-  if (city.mode === "osm" && viewMode === "osm") {
+  if (city.mode === "illust" && city.places.some(pl => pl._approxGeo)) {
+    // Replace picture-frame approximations with geocoded coordinates,
+    // then redraw the real-map pins in their true spots.
+    const cid = city.id;
+    ensurePlaceGeo(city.places).then(() => {
+      if (currentCityId === cid) renderAll(true);
+    }).catch(() => {});
+  }
+  if (viewMode === "osm" && Array.isArray(city.center)) {
     setTimeout(() => {
       if (!leafletMap) return;
       leafletMap.invalidateSize();
@@ -1856,7 +1871,7 @@ function syncCityState() {
       renderOsmMap();
     }, 120);
   }
-  if (city.mode === "osm") {
+  if (viewMode === "osm") {
     // Auto-fetch nearby places (attractions, restaurants/cafes, hotels/pensions) for new cities!
     if (city.places.length === 0 && autoPlaces.length === 0 && autoLoadingCity !== city.id) {
       fetchAutoNearby(city, false);
@@ -2278,25 +2293,29 @@ function cachedRoadRoute(pts) {
   promise.then(v => { promise._resolved = v; });
   return null;
 }
-async function roadRouteForPlaces(places) {
-  // Illustrated preset places only have x/y: geocode them once so the finished
-  // map can still follow real roads instead of straight lines.
+async function ensurePlaceGeo(places) {
+  // Illustrated preset places only have x/y (plus a picture-frame
+  // approximation on the real map): geocode them once, cached, so pins
+  // and the finished map use real coordinates.
   for (const pl of (places || [])) {
-    if (typeof pl.lat === "number" && typeof pl.lng === "number") continue;
+    if (typeof pl.lat === "number" && typeof pl.lng === "number" && !pl._approxGeo) continue;
     const cacheKey = "mynearkok_geo_" + pl.name;
     try {
       const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      if (cached && typeof cached.lat === "number") { pl.lat = cached.lat; pl.lng = cached.lng; continue; }
+      if (cached && typeof cached.lat === "number") { pl.lat = cached.lat; pl.lng = cached.lng; delete pl._approxGeo; continue; }
     } catch (e) {}
     try {
       const suffix = (typeof getCity === "function" && getCity() && getCity().querySuffix) || "";
       const hit = await geocodePlace((pl.name + " " + suffix).trim());
       if (hit) {
-        pl.lat = hit.lat; pl.lng = hit.lng;
+        pl.lat = hit.lat; pl.lng = hit.lng; delete pl._approxGeo;
         try { localStorage.setItem(cacheKey, JSON.stringify({ lat: hit.lat, lng: hit.lng })); } catch (e) {}
       }
     } catch (e) {}
   }
+}
+async function roadRouteForPlaces(places) {
+  await ensurePlaceGeo(places);
   const pts = (places || []).filter(pl => typeof pl.lat === "number" && typeof pl.lng === "number")
     .map(pl => [pl.lat, pl.lng]);
   if (pts.length < 2 || pts.length !== (places || []).length) return null;
@@ -2811,7 +2830,7 @@ function renderOsmMap(skipFit) {
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: selectedId === p.id ? 850 : 60 });
     m.on("click", (e) => {
       if (isPicking) {
-        if (getCity().mode === "osm" && e && e.latlng) setPickedOsmPos(e.latlng.lat, e.latlng.lng);
+        if (e && e.latlng) setPickedOsmPos(e.latlng.lat, e.latlng.lng);
         return;
       }
       playMeow();
@@ -2842,7 +2861,7 @@ function renderOsmMap(skipFit) {
     const m = L.marker([p.lat, p.lng], { icon, zIndexOffset: isSel ? 900 : (inRoute ? 500 : 100) });
     m.on("click", (e) => {
       if (isPicking) {
-        if (getCity().mode === "osm" && e && e.latlng) setPickedOsmPos(e.latlng.lat, e.latlng.lng);
+        if (e && e.latlng) setPickedOsmPos(e.latlng.lat, e.latlng.lng);
         return;
       }
       playMeow();
@@ -3546,11 +3565,12 @@ document.getElementById("mapPickBtn").addEventListener("click", (e) => {
 document.getElementById("reloadNearbyBtn").addEventListener("click", async () => {
   const city = getCity();
   if (autoLoadingCity === city.id) return;
-  if (city.mode === "osm" && !wholePictureMap(city)) {
+  if (leafletMap) {
+    // Real map only: load around what is on screen right now.
     fetchAutoNearby(city, true);
     return;
   }
-  // Hand-drawn city: centre the load on the selected/route place if its
+  // Map not up yet: centre the load on the selected/route place if its
   // coordinates are known, otherwise geocode the city name.
   let center = null;
   const sel = getPlace(selectedId);
@@ -4263,11 +4283,9 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
         const txt = segLabelText(style, road.legs[i]);
         if (!txt || !m) return;
         const tw = ctx.measureText(txt).width + 30, th = 36;
-        segPills.push({
-          txt, tw, th,
-          x: Math.max(MAP.x + 8, Math.min(MAP.x + MAP.w - tw - 8, m.x - tw / 2)),
-          y: Math.max(MAP.y + 8, Math.min(MAP.y + MAP.h - th - 8, m.y - th / 2 - 30))
-        });
+        // Anchor only for now; the final spot is picked after the place
+        // labels are placed so pills never cover pins/labels/each other.
+        segPills.push({ txt, tw, th, mx: m.x, my: m.y, ang: m.ang, x: m.x - tw / 2, y: m.y - th / 2 - 30 });
       });
     }
   }
@@ -4277,13 +4295,26 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   const pinR = dense ? 22 : 26;
   const labelItems = pts.map((pt, idx) => {
     const lines = placeCalloutLines(pt.p, idx);
-    ctx.font = '800 ' + (dense ? 22 : 25) + 'px "Pretendard", sans-serif';
-    const title = fit(lines.title, 400);
+    // Never truncate the place name: widen the bubble (up to 620px) and
+    // shrink the title font a little before giving up on width.
+    const maxTextW = 584;
+    let titleSize = dense ? 22 : 25;
+    ctx.font = '800 ' + titleSize + 'px "Pretendard", sans-serif';
+    while (ctx.measureText(lines.title).width > maxTextW && titleSize > 16) {
+      titleSize -= 1;
+      ctx.font = '800 ' + titleSize + 'px "Pretendard", sans-serif';
+    }
+    const title = lines.title;
     const tw1 = ctx.measureText(title).width;
-    ctx.font = '600 ' + (dense ? 18 : 20) + 'px "Pretendard", sans-serif';
-    const sub = lines.sub ? fit(lines.sub, 400) : "";
+    let subSize = dense ? 18 : 20;
+    ctx.font = '600 ' + subSize + 'px "Pretendard", sans-serif';
+    while (lines.sub && ctx.measureText(lines.sub).width > maxTextW && subSize > 15) {
+      subSize -= 1;
+      ctx.font = '600 ' + subSize + 'px "Pretendard", sans-serif';
+    }
+    const sub = lines.sub ? fit(lines.sub, maxTextW) : "";
     const tw2 = sub ? ctx.measureText(sub).width : 0;
-    return { pt, idx, title, sub, w: Math.max(tw1, tw2) + 36, h: sub ? 78 : 52 };
+    return { pt, idx, title, sub, titleSize, subSize, w: Math.max(tw1, tw2) + 36, h: sub ? 78 : 52 };
   });
   const placed = [];
   const overlap = (a, b) => {
@@ -4291,13 +4322,19 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
     return (w > 0 && h > 0) ? w * h : 0;
   };
-  labelItems.forEach(it => {
+  const expand = (r, g) => ({ x: r.x - g, y: r.y - g, w: r.w + g * 2, h: r.h + g * 2 });
+  // Widest bubbles first so a tight cluster packs around them instead of
+  // the last label being squeezed on top of the others.
+  const placeOrder = labelItems.slice().sort((a, b) => (b.w * b.h) - (a.w * a.h));
+  placeOrder.forEach(it => {
     const { pt, w, h } = it;
     const cands = [];
+    const seen = new Set();
     const push = (x, y) => {
       const cx = Math.max(MAP.x + 10, Math.min(MAP.x + MAP.w - w - 10, Math.round(x)));
       const cy = Math.max(MAP.y + 10, Math.min(MAP.y + MAP.h - h - 10, Math.round(y)));
-      if (!cands.some(c => c.x === cx && c.y === cy)) cands.push({ x: cx, y: cy });
+      const key = cx + "," + cy;
+      if (!seen.has(key)) { seen.add(key); cands.push({ x: cx, y: cy }); }
     };
     const above = pt.y - pinR - h - 26, below = pt.y + pinR + 26;
     if (it.idx % 2 === 0) { push(pt.x - w / 2, above); push(pt.x - w / 2, below); }
@@ -4306,18 +4343,68 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     push(pt.x + pinR + 22, pt.y - h / 2);
     push(pt.x - w - 14, above); push(pt.x + 14, above);
     push(pt.x - w - 14, below); push(pt.x + 14, below);
-    [-70, 70, -140, 140].forEach(dy => push(pt.x - w / 2, above + dy));
+    // Fine grid over the whole map area: in a tight coastal cluster the
+    // only overlap-free spots can be well away from the pin (over the sea
+    // or inland), and a handful of hand-picked offsets never reaches them.
+    for (let gy = MAP.y + 10; gy <= MAP.y + MAP.h - h - 10; gy += 24) {
+      for (let gx = MAP.x + 10; gx <= MAP.x + MAP.w - w - 10; gx += 24) push(gx, gy);
+    }
     let chosen = cands[0], best = Infinity;
     cands.forEach(c => {
       const r = { x: c.x, y: c.y, w, h };
       let sc = 0;
-      placed.forEach(pl => { sc += overlap(r, pl) * 4; });
-      // Avoid pins AND the place illustration drawn below each pin
-      pts.forEach(q => { sc += overlap(r, { x: q.x - 52, y: q.y - pinR - 4, w: 104, h: pinR + 104 }) * 2; });
-      sc += Math.hypot(c.x + w / 2 - pt.x, c.y + h / 2 - pt.y) * 0.6;
+      // Bubbles must not overlap each other (12px breathing gap included).
+      placed.forEach(pl => { sc += overlap(r, expand(pl, 12)) * 8; });
+      // Never cover a numbered pin; only mildly avoid its illustration.
+      pts.forEach(q => {
+        sc += overlap(r, { x: q.x - pinR - 8, y: q.y - pinR - 8, w: (pinR + 8) * 2, h: (pinR + 8) * 2 }) * 6;
+        sc += overlap(r, { x: q.x - 46, y: q.y + 10, w: 92, h: 86 }) * 0.35;
+      });
+      // Keep the course line readable where possible.
+      if (roadLine) roadLine.forEach(q => {
+        if (q.x > r.x - 6 && q.x < r.x + w + 6 && q.y > r.y - 6 && q.y < r.y + h + 6) sc += 120;
+      });
+      // Leader line should not slice through an already-placed bubble.
+      const ex = Math.max(c.x + 16, Math.min(c.x + w - 16, pt.x));
+      const ey = Math.max(c.y + 10, Math.min(c.y + h - 10, pt.y));
+      for (let k = 1; k < 12; k++) {
+        const lx = pt.x + (ex - pt.x) * k / 12, ly = pt.y + (ey - pt.y) * k / 12;
+        placed.forEach(pl => {
+          if (lx > pl.x && lx < pl.x + pl.w && ly > pl.y && ly < pl.y + pl.h) sc += 400;
+        });
+      }
+      sc += Math.hypot(c.x + w / 2 - pt.x, c.y + h / 2 - pt.y) * 0.9;
+      // Gentle alternating above/below preference, as before.
+      const centerY = c.y + h / 2;
+      if (it.idx % 2 === 0 && centerY > pt.y + 40) sc += 25;
+      if (it.idx % 2 === 1 && centerY < pt.y - 40) sc += 25;
       if (sc < best) { best = sc; chosen = c; }
     });
     placed.push(Object.assign({}, it, chosen));
+  });
+  // Segment pills: search around each leg midpoint for a spot that covers
+  // no pin, no bubble and no other pill (they used to sit on the pins).
+  const placedPills = [];
+  segPills.forEach(sp => {
+    let chosen = null, best = Infinity;
+    for (let dy = -180; dy <= 180; dy += 18) {
+      for (let dx = -260; dx <= 260; dx += 18) {
+        const x = Math.max(MAP.x + 8, Math.min(MAP.x + MAP.w - sp.tw - 8, Math.round(sp.mx + dx - sp.tw / 2)));
+        const y = Math.max(MAP.y + 8, Math.min(MAP.y + MAP.h - sp.th - 8, Math.round(sp.my + dy - sp.th / 2)));
+        const r = { x, y, w: sp.tw, h: sp.th };
+        let sc = Math.hypot(dx, dy) * 1.4 + (dy > 24 ? 30 : 0);
+        placed.forEach(pl => { sc += overlap(r, expand(pl, 8)) * 10; });
+        placedPills.forEach(pp => { sc += overlap(r, expand(pp, 10)) * 10; });
+        pts.forEach(q => {
+          sc += overlap(r, { x: q.x - pinR - 6, y: q.y - pinR - 6, w: (pinR + 6) * 2, h: (pinR + 6) * 2 }) * 10;
+        });
+        // Keep the direction arrow at the leg midpoint visible too.
+        sc += overlap(r, { x: sp.mx - 20, y: sp.my - 16, w: 40, h: 32 }) * 4;
+        if (sc < best) { best = sc; chosen = { x, y }; }
+      }
+    }
+    if (chosen) { sp.x = chosen.x; sp.y = chosen.y; }
+    placedPills.push({ x: sp.x, y: sp.y, w: sp.tw, h: sp.th });
   });
   // leader lines under pins/labels
   placed.forEach(pl => {
@@ -4354,11 +4441,11 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     rr(pl.x, pl.y, pl.w, pl.h, 15); ctx.stroke();
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#3d2c24";
-    ctx.font = '800 ' + (dense ? 22 : 25) + 'px "Pretendard", sans-serif';
+    ctx.font = '800 ' + (pl.titleSize || (dense ? 22 : 25)) + 'px "Pretendard", sans-serif';
     ctx.fillText(pl.title, pl.x + 18, pl.y + (pl.sub ? 33 : pl.h / 2 + 9));
     if (pl.sub) {
       ctx.fillStyle = "#6f6457";
-      ctx.font = '600 ' + (dense ? 18 : 20) + 'px "Pretendard", sans-serif';
+      ctx.font = '600 ' + (pl.subSize || (dense ? 18 : 20)) + 'px "Pretendard", sans-serif';
       ctx.fillText(pl.sub, pl.x + 18, pl.y + 62);
     }
     ctx.restore();
@@ -4839,7 +4926,7 @@ pickBtn.addEventListener("click", () => {
   applyMapView();
   pickCoordText.textContent = isPicking
     ? "지도를 눌러 놓을 자리를 선택해!"
-    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : (effectiveMapMode() === "osm" ? "자동 위치 찾기 · 직접 찍기도 가능" : "그림지도는 보는 것만 돼. 찍기는 실제지도에서!"));
+    : (pendingPos ? "위치 찍힘! 이름 쓰고 [+ 추가] 눌러 줘." : "자동 위치 찾기 · 직접 찍기도 가능");
   if (isPicking) mapWrap.scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
@@ -4941,7 +5028,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
     desc: "내가 콕 한 장소야. [구글맵 보기]나 [구글맵으로 한 번에 길찾기]로 바로 열려!"
   };
 
-  if (city.mode === "osm") {
+  if (true) { // real map only: custom places always get lat/lng
     if (pendingPos && typeof pendingPos.lat === "number") {
       np.lat = pendingPos.lat;
       np.lng = pendingPos.lng;
