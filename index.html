@@ -2712,6 +2712,58 @@ function guessGateway(dest, trans) {
   return opts.length ? opts[0] : "";
 }
 
+const GW_CACHE_STORE = "mynearkok_gw_v1_";
+async function fetchLiveGatewayOptions(dest, trans) {
+  const d = (dest || "").trim();
+  if (!d || !trans || trans === "자차·렌트") return [];
+  // Instant built-in preset (0 API calls!)
+  for (const k of Object.keys(AUTO_GATEWAY)) {
+    if (d.includes(k) || k.includes(d)) {
+      if (AUTO_GATEWAY[k][trans]) return AUTO_GATEWAY[k][trans];
+    }
+  }
+  const ck = GW_CACHE_STORE + d + "_" + trans;
+  try {
+    const raw = localStorage.getItem(ck);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) return arr;
+    }
+  } catch (e) {}
+  const apiKey = getGPlacesKey();
+  if (!apiKey) return getGatewayOptions(d, trans);
+  const kw = trans === "비행기" ? "international airport"
+    : (trans === "배·페리" ? "ferry terminal port" : "main train station");
+  const baseName = CITY_ALIAS_KO[d] || d;
+  try {
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask": "places.displayName"
+      },
+      body: JSON.stringify({
+        textQuery: baseName + " " + kw,
+        languageCode: USER_LANG,
+        maxResultCount: 3
+      })
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const names = (Array.isArray(data.places) ? data.places : [])
+        .map(pl => (pl.displayName && pl.displayName.text || "").trim())
+        .filter(Boolean);
+      const uniq = [...new Set(names)].slice(0, 3);
+      if (uniq.length) {
+        try { localStorage.setItem(ck, JSON.stringify(uniq)); } catch (e) {}
+        return uniq;
+      }
+    }
+  } catch (e) {}
+  return getGatewayOptions(d, trans);
+}
+
   let userEditedStart = false;
   const gwChipsBox = document.getElementById("tsGatewayChips");
   function renderGatewayChips(opts, selected) {
@@ -2886,7 +2938,16 @@ function guessGateway(dest, trans) {
     }
     const transEl = document.querySelector("#tsTransChips .ts-chip.active");
     const transport = transEl ? transEl.dataset.trans : "";
-    const gwOpts = getGatewayOptions(dest, transport);
+    let gwOpts = getGatewayOptions(dest, transport);
+    const hasPreset = Object.keys(AUTO_GATEWAY).some(k => (dest.includes(k) || k.includes(dest)) && AUTO_GATEWAY[k][transport]);
+    if (transport && transport !== "자차·렌트" && !hasPreset && !userEditedStart) {
+      msg.textContent = dest + "의 실제 공항·항구·역 찾는 중…";
+      gwOpts = await fetchLiveGatewayOptions(dest, transport);
+      if (gwOpts.length === 1 && !userEditedStart) {
+        startInput.value = gwOpts[0];
+        userEditedStart = true;
+      }
+    }
     if (gwOpts.length >= 2 && !userEditedStart) {
       renderGatewayChips(gwOpts, "");
       if (gwChipsBox) {
