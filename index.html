@@ -1699,32 +1699,39 @@ function placeDesc(place) {
   return mine || String((place && place.desc) || "");
 }
 function userDescEditorHtml(place) {
-  return '<div class="user-desc-box">'
-    + '<textarea class="user-desc-input" maxlength="500" placeholder="내가 갈 곳 설명 써줘 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력">'
+  const showName = place.isCustom ? String(place.name || "") : String(place.name || "");
+  return '<div class="user-desc-box" style="display:flex;flex-direction:column;gap:5px;">'
+    + '<input type="text" class="user-name-input" maxlength="40" value="' + escapeHtml(showName) + '" placeholder="장소 이름 (예: 단골 식당, 노을 카페)" aria-label="장소 이름 입력" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:8px;border:1px solid #d9b89c;background:rgba(255,253,249,0.96);color:#2c2620;font-family:inherit;font-size:12px;font-weight:800;">'
+    + '<textarea class="user-desc-input" rows="2" maxlength="500" placeholder="설명·메모 (예: 아침 일찍 가기, 주차는 뒤쪽)" aria-label="장소 설명 입력" style="min-height:40px;padding:6px 8px;">'
     + escapeHtml(getUserDesc(place)) + '</textarea>'
-    + '<div class="user-desc-row"><button type="button" class="user-desc-save">설명 저장</button>'
+    + '<div class="user-desc-row"><button type="button" class="user-desc-save">저장</button>'
     + '<span class="user-desc-msg" role="status"></span></div></div>';
 }
 function bindUserDescEditor(root, place) {
   if (!root || !place) return;
+  const ni = root.querySelector(".user-name-input");
   const ta = root.querySelector(".user-desc-input");
   const btn = root.querySelector(".user-desc-save");
   const msg = root.querySelector(".user-desc-msg");
   if (!ta || !btn) return;
-  ["click", "touchstart", "pointerdown", "mousedown", "keydown"].forEach(ev =>
-    ta.addEventListener(ev, e => e.stopPropagation()));
+  [ni, ta].filter(Boolean).forEach(el => {
+    ["click", "touchstart", "pointerdown", "mousedown", "keydown"].forEach(ev =>
+      el.addEventListener(ev, e => e.stopPropagation()));
+  });
   btn.addEventListener("click", e => {
     e.stopPropagation();
     const ok = setUserDesc(place, ta.value);
-    const trimmed = String(ta.value || "").trim();
-    if (ok && trimmed && place.isCustom) {
-      const target = customPlaces.find(x => x.id === place.id);
-      if (target) {
-        const shortName = trimmed.replace(/\s+/g, " ").slice(0, 24);
-        target.name = shortName;
-        target.desc = trimmed;
-        place.name = shortName;
+    const newName = (ni ? ni.value : "").trim().slice(0, 40);
+    if (newName) {
+      place.name = newName;
+      const targetCustom = customPlaces.find(x => x.id === place.id);
+      if (targetCustom) {
+        targetCustom.name = newName;
+        if (String(ta.value || "").trim()) targetCustom.desc = String(ta.value || "").trim();
         saveCustomPlaces(getCity().id, customPlaces);
+      } else {
+        const targetAuto = autoPlaces.find(x => x.id === place.id);
+        if (targetAuto) targetAuto.name = newName;
       }
     }
     if (msg) msg.textContent = ok ? "저장됐어 ✓" : "저장 공간이 부족해";
