@@ -650,7 +650,8 @@
   /* 2nd page (map screen, labelled "2. 경로") owns all route work:
      day tabs, route list, Google Maps, share link, save/finish.
      Only the saved-map name list is kept off this page. */
-  #filterBar { display: none !important; }
+  #filterBar,
+  .legend { display: none !important; }
   body[data-page="start"] #customAddForm,
   body[data-page="route"] #customAddForm,
   body[data-page="map"] .panel > h2,
