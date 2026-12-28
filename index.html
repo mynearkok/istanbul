@@ -1025,7 +1025,7 @@ function saveUserCities() {
 function getAllCities() { return Object.assign({}, BUILTIN_CITIES, userCities); }
 function getCity() { return getAllCities()[currentCityId] || BUILTIN_CITIES.istanbul; }
 function customKey(cid) { return "mynearkok_h_custom_" + cid; }
-function autoKey(cid) { return "mynearkok_h_auto4_" + cid; }
+function autoKey(cid) { return "mynearkok_h_auto5_" + cid; }
 const USER_LANG = ((navigator.language || "ko").split("-")[0] || "ko").toLowerCase();
 const TR_STORE = "mynearkok_tr_v2_" + USER_LANG + "_";
 function needsAutoTranslate(text) {
@@ -1230,6 +1230,54 @@ function syncCityState() {
   }
 }
 
+function describePlaceWhat(t, rawName) {
+  const cu = String(t.cuisine || "").toLowerCase();
+  const nm = String(rawName || "");
+  const am = String(t.amenity || "").toLowerCase();
+  const sh = String(t.shop || "").toLowerCase();
+  const to = String(t.tourism || "").toLowerCase();
+  if (am === "karaoke" || /(カラオケ|노래방|가라오케|karaoke)/i.test(nm)) return "가라오케·노래방";
+  if (sh === "hairdresser" || /(美容|理容|ヘア|サロン|미용실|헤어|hair|salon)/i.test(nm)) return "미용실·헤어";
+  if (/(ラーメン|拉麺|라멘|라면|ramen)/i.test(nm) || cu.includes("ramen")) return "라멘 전문점";
+  if (/(うどん|우동|udon)/i.test(nm) || cu.includes("udon")) return "우동 전문점";
+  if (/(そば|蕎麦|소바|soba)/i.test(nm) || cu.includes("soba")) return "소바 전문점";
+  if (/(寿司|鮨|すし|スシ|초밥|스시|sushi)/i.test(nm) || cu.includes("sushi")) return "초밥·스시";
+  if (/(お好み焼|오코노미야키|okonomiyaki)/i.test(nm) || cu.includes("okonomiyaki")) return "오코노미야키 전문점";
+  if (/(たこ焼|타코야키|takoyaki)/i.test(nm) || cu.includes("takoyaki")) return "타코야키";
+  if (/(焼き鳥|焼鳥|야키토리|닭꼬치|yakitori)/i.test(nm) || cu.includes("yakitori")) return "야키토리(닭꼬치)";
+  if (/(焼肉|야키니쿠|소고기구이|yakiniku)/i.test(nm) || cu.includes("yakiniku")) return "야키니쿠(소고기 구이)";
+  if (/(中華|餃子|만두|중식|중화|chinese)/i.test(nm) || cu.includes("chinese")) return "중식당";
+  if (/(居酒屋|酒場|이자카야|술집|izakaya)/i.test(nm) || am === "bar" || am === "pub") return "이자카야·술집";
+  if (/(とんかつ|トンカツ|돈까스|돈카츠|tonkatsu)/i.test(nm)) return "돈카츠 전문점";
+  if (/(カレー|카레|curry)/i.test(nm) || cu.includes("curry")) return "카레 전문점";
+  if (/(ピザ|피자|pizza)/i.test(nm) || cu.includes("pizza")) return "피자";
+  if (/(パスタ|イタリアン|파스타|이탈리안|pasta|italian)/i.test(nm) || cu.includes("italian")) return "이탈리안·파스타";
+  if (/(ステーキ|ハンバーグ|스테이크|햄버그|steak|burger)/i.test(nm) || cu.includes("burger") || cu.includes("steak")) return "스테이크·버거";
+  if (/(パン|ベーカリー|베이커리|빵집|bakery)/i.test(nm) || sh === "bakery") return "베이커리·빵집";
+  if (/(カフェ|珈琲|コーヒー|카페|커피|cafe|coffee)/i.test(nm) || am === "cafe" || cu.includes("coffee")) return "카페·커피";
+  if (/(温泉|온천|onsen)/i.test(nm)) return "온천·스파";
+  if (/(旅館|료칸|ryokan)/i.test(nm)) return "료칸·전통숙소";
+  if (/(神社|신사|shrine)/i.test(nm)) return "신사·명소";
+  if (/(寺|寺院|사찰|절|temple)/i.test(nm)) return "사찰·절";
+  if (/(美術館|미술관)/i.test(nm) || to === "gallery") return "미술관·갤러리";
+  if (/(博物館|資料館|記念館|박물관|기념관)/i.test(nm) || to === "museum") return "박물관·기념관";
+  if (/(水族館|아쿠아리움)/i.test(nm) || to === "aquarium") return "수족관";
+  if (/(動物園|동물원)/i.test(nm) || to === "zoo") return "동물원";
+  if (/(展望台|전망대)/i.test(nm) || to === "viewpoint") return "전망대";
+  if (to === "hotel") return "호텔";
+  if (["guest_house", "hostel", "resort", "chalet", "motel"].includes(to)) return "숙소·게스트하우스";
+  if (am === "fast_food") return "간편식·패스트푸드";
+  if (am === "restaurant") {
+    if (cu.includes("korean")) return "한식당";
+    if (cu.includes("japanese")) return "일식당";
+    if (cu.includes("seafood")) return "해산물·회";
+    if (cu.includes("noodle")) return "면요리 전문점";
+    if (cu.includes("chicken")) return "치킨·닭요리";
+    return "현지 음식점";
+  }
+  return "관광 명소";
+}
+
 async function fetchAutoNearby(city, useMapCenter) {
   if (!city || city.mode !== "osm") return;
   autoLoadingCity = city.id;
@@ -1264,13 +1312,13 @@ async function fetchAutoNearby(city, useMapCenter) {
       if (!name || seen.has(name) || typeof elat !== "number" || typeof elng !== "number") continue;
       let cat = null, sub = "";
       if (["attraction", "museum", "viewpoint", "theme_park", "zoo", "aquarium", "gallery"].includes(t.tourism)) {
-        cat = "visit"; sub = "주변 명소";
+        cat = "visit"; sub = describePlaceWhat(t, rawName);
       } else if (t.amenity === "restaurant" || t.amenity === "fast_food") {
-        cat = "market"; sub = "주변 음식점";
+        cat = "market"; sub = describePlaceWhat(t, rawName);
       } else if (t.amenity === "cafe") {
-        cat = "market"; sub = "주변 카페";
+        cat = "market"; sub = describePlaceWhat(t, rawName);
       } else if (["hotel", "guest_house", "resort", "hostel", "chalet", "motel"].includes(t.tourism)) {
-        cat = "airbnb"; sub = t.tourism === "hotel" ? "주변 호텔" : "주변 숙소·펜션";
+        cat = "airbnb"; sub = describePlaceWhat(t, rawName);
       }
       if (!cat || counts[cat] >= 25) continue;
       counts[cat]++;
@@ -1617,7 +1665,7 @@ function renderRouteTray() {
 const photoCache = {};
 const gInfoCache = {};
 const GPHOTO_STORE = "mynearkok_gphoto_v1_";
-const GINFO_STORE = "mynearkok_ginfo_v1_";
+const GINFO_STORE = "mynearkok_ginfo_v2_";
 const GKEY_STORE = "mynearkok_gplaces_key";
 const DEFAULT_GPLACES_KEY = "AIzaSyDGeukIRyNjwe830R3WqMLUD08ThP5g-sE";
 function getGPlacesKey() {
@@ -1647,7 +1695,7 @@ async function fetchGooglePlaceInfo(p) {
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": "places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.googleMapsUri,places.photos"
+        "X-Goog-FieldMask": "places.displayName,places.primaryTypeDisplayName,places.rating,places.userRatingCount,places.formattedAddress,places.googleMapsUri,places.photos"
       },
       body: JSON.stringify(body)
     });
@@ -1657,6 +1705,7 @@ async function fetchGooglePlaceInfo(p) {
     if (!pl) return null;
     const info = {
       displayName: (pl.displayName && pl.displayName.text) || "",
+      typeLabel: (pl.primaryTypeDisplayName && pl.primaryTypeDisplayName.text) || "",
       rating: pl.rating || null,
       userRatingCount: pl.userRatingCount || 0,
       address: pl.formattedAddress || "",
@@ -1681,6 +1730,7 @@ function applyGooglePlaceMeta(p, info) {
   const metaEl = document.getElementById("detailMeta");
   if (metaEl && metaEl.dataset.pid === p.id) {
     const parts = [];
+    if (info.typeLabel) parts.push("[" + info.typeLabel + "]");
     if (info.rating) {
       parts.push("★ " + Number(info.rating).toFixed(1) + (info.userRatingCount ? " (" + Number(info.userRatingCount).toLocaleString() + "개 리뷰)" : ""));
     }
