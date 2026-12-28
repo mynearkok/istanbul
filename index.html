@@ -1159,8 +1159,8 @@ let autoLoadingCity = null;
 const NEARBY_MAP_LIMIT = 36;
 let nearbyVisible = true;
 let nearbyCenter = null; // {lat,lng} the last nearby load was centred on
-let nearbyFitPending = false; // fit map to course + nearby pins once
-let nearbyFitRouteKey = null; // route key the nearby fit already covered
+// Nearby loads NEVER refit the map (2026-12-28): pins are added on
+// whatever centre/zoom the user is already looking at, first load too.
 let courseFitSuppressedRouteKey = null; // pin tap / add / toggle: never reset the user's map view
 let illustNearbyReprojectKey = null; // route key already re-projected with geocoded anchors
 let mapViewMode = null; // "illust" (whole picture map) | "osm" (real map); null = city default
@@ -1311,12 +1311,10 @@ function setMapView(mode) {
   mapViewMode = "osm"; // work screen: real map only, ignore picture requests
   const applied = applyMapView();
   if (applied === "osm") {
-    // Coming back to the real map: fit course + nearby pins once, fully
-    // inside the screen, instead of wherever the view was left.
-    if (autoPlaces.length) { nearbyFitPending = true; nearbyFitRouteKey = null; }
-    renderAll();
+    // Coming back to the real map keeps the exact centre/zoom.
+    renderAll(true);
     setTimeout(() => {
-      if (leafletMap) { leafletMap.invalidateSize(); renderOsmMap(false); renderPinCallout(); }
+      if (leafletMap) { leafletMap.invalidateSize(); renderOsmMap(true); renderPinCallout(); }
     }, 90);
   } else {
     renderAll(true); // picture map: pins only, nothing resets
@@ -1817,8 +1815,6 @@ function syncCityState() {
   autoPlaces = loadAutoPlaces(city.id);
   nearbyCenter = loadNearbyCenter(city.id);
   nearbyVisible = true;
-  nearbyFitPending = false;
-  nearbyFitRouteKey = null;
   courseFitSuppressedRouteKey = null;
   routeIds = loadRoute(city.id);
   const all = allPlaces();
@@ -2010,8 +2006,9 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       nearbyCenter = { lat, lng };
       saveNearbyCenter(city.id, nearbyCenter);
       nearbyVisible = true;
-      nearbyFitPending = true;
-      nearbyFitRouteKey = null;
+      // Keep centre/zoom exactly as-is: no fitBounds after a nearby
+      // load, and suppress the async road-route course fit too.
+      courseFitSuppressedRouteKey = routeIds.join(",");
       // Keep the map mode the user is looking at (2026-12-28): nearby
       // pins draw on the real map when called from the real map, and
       // on the picture map when called from the picture map. Never
@@ -2025,7 +2022,7 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
   if (autoLoadingCity === city.id) autoLoadingCity = null;
   if (currentCityId === city.id) {
     applyMapView();
-    renderAll();
+    renderAll(true); // pins only; never shrink/refit the map
     const wrap = document.getElementById("mapWrap");
     if (wrap && autoPlaces.length && (useMapCenter || explicitCenter)) {
       wrap.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2735,7 +2732,6 @@ function renderIllustMap() {
     });
     layer.appendChild(btn);
   });
-  nearbyFitPending = false;
   updateNearbyToggle();
 }
 
@@ -2781,9 +2777,9 @@ function renderOsmMap(skipFit) {
     // beyond their anchor points and were clipping at the map edge.
     const fitCourse = (points) => {
       if (skipFit || !leafletMap) return;
-      // A nearby load just fitted course + nearby pins together; the
-      // async road callback must not shrink the view back to course only.
-      if (nearbyFitPending || nearbyFitRouteKey === routeIds.join(",") || courseFitSuppressedRouteKey === routeIds.join(",")) return;
+      // After a nearby load / pin tap the async road callback must
+      // not shrink the view the user is looking at.
+      if (courseFitSuppressedRouteKey === routeIds.join(",")) return;
       lastProgrammaticFitAt = Date.now();
       const b = L.latLngBounds(points);
       pts.forEach(pt => b.extend(pt));
@@ -2871,28 +2867,6 @@ function renderOsmMap(skipFit) {
     m.addTo(markerLayer);
   });
 
-  if (nearbyFitPending && leafletMap) {
-    const size = leafletMap.getSize();
-    // Map tab hidden / not laid out yet: keep the fit pending instead of
-    // fitting against a wrong size (pins ended up clipped at the edge).
-    if (size && size.x >= 80 && size.y >= 80) {
-      nearbyFitPending = false;
-      const fitPts = pts.concat(nearbyShown.map(p => [p.lat, p.lng]));
-      if (fitPts.length) {
-        lastProgrammaticFitAt = Date.now();
-        nearbyFitRouteKey = routeIds.join(",");
-        leafletMap.invalidateSize();
-        if (fitPts.length === 1) leafletMap.setView(fitPts[0], 14, { animate: false });
-        else {
-          // Pad the bounds themselves plus screen padding (name labels
-          // extend right of their dots) so every pin sits fully inside.
-          leafletMap.fitBounds(L.latLngBounds(fitPts).pad(0.10), {
-            paddingTopLeft: [84, 72], paddingBottomRight: [150, 64], maxZoom: 15, animate: false
-          });
-        }
-      }
-    }
-  }
   updateNearbyToggle();
 }
 
@@ -3371,7 +3345,6 @@ function toggleRoute(id) {
   const idx = routeIds.indexOf(id);
   if (idx >= 0) routeIds.splice(idx, 1);
   else routeIds.push(id);
-  nearbyFitRouteKey = null;
   courseFitSuppressedRouteKey = routeIds.join(",");
   saveRoute(getCity().id, routeIds);
   renderAll(true); // adding/removing a pin must not reset the map view
@@ -3529,7 +3502,6 @@ document.querySelectorAll(".chip").forEach(chip => {
     currentFilter = chip.dataset.filter;
     focusSingleId = null;
     courseFitSuppressedRouteKey = null;
-    nearbyFitRouteKey = null;
     renderAll();
   });
 });
@@ -3537,7 +3509,6 @@ document.querySelectorAll(".chip").forEach(chip => {
 document.getElementById("focusClearBtn").addEventListener("click", () => {
   focusSingleId = null;
   courseFitSuppressedRouteKey = null;
-  nearbyFitRouteKey = null;
   renderAll();
 });
 
@@ -5637,9 +5608,9 @@ function setPage(page) {
   if (page === "map") {
     setTimeout(() => {
       if (leafletMap) leafletMap.invalidateSize();
-      // A pending nearby fit (or a fresh nearby load) still gets fitted
-      // once the map is actually visible; otherwise keep the user's view.
-      if (effectiveMapMode() === "osm") renderOsmMap(userAdjustedMap && !nearbyFitPending);
+      // Returning to the map tab keeps the user's centre/zoom; a
+      // nearby load must never trigger an automatic fit/shrink.
+      if (effectiveMapMode() === "osm") renderOsmMap(userAdjustedMap || autoPlaces.length > 0);
       else renderIllustMap();
       renderPinCallout();
     }, 90);
