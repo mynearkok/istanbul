@@ -2342,6 +2342,28 @@ document.getElementById("reloadNearbyBtn").addEventListener("click", () => {
   }
 });
 
+// Production AI Watercolor Map Server hook (Cloudflare Worker in /worker/map-generator.js)
+// Leave empty during free GitHub Pages test; paste deployed Worker URL to enable global AI generation.
+const AI_MAP_ENDPOINT = "";
+async function tryFetchAiWatercolorBg(city, places, brief) {
+  if (!AI_MAP_ENDPOINT) return null;
+  try {
+    const r = await fetch(AI_MAP_ENDPOINT + "/api/generate-map", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        city: city.label || city.id,
+        places: places.map(p => ({ name: p.origName || p.name, cat: p.cat, lat: p.lat, lng: p.lng })),
+        brief: brief || {},
+        lang: USER_LANG
+      })
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return (d && d.imageUrl) ? d.imageUrl : null;
+  } catch (e) { return null; }
+}
+
 function drawInstantHanddrawnMap(city, places, brief, dayNum) {
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;

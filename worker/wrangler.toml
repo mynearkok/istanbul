@@ -1,0 +1,8 @@
+name = "mynearkok-map-gen"
+main = "map-generator.js"
+compatibility_date = "2026-12-01"
+
+# After running `wrangler kv namespace create MAP_CACHE`, paste the id below:
+# [[kv_namespaces]]
+# binding = "MAP_CACHE"
+# id = "YOUR_KV_NAMESPACE_ID"
