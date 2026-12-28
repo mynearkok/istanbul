@@ -10,6 +10,7 @@
 <meta property="og:title" content="MyNear콕 — 내 여행 지도">
 <meta property="og:description" content="귀여운 손그림 지도(이스탄불·서울·제주·오사카·신주쿠) + 나머지 도시는 실제 지도 자동 지원!">
 <meta property="og:image" content="https://mynearkok.github.io/istanbul/map-jeju.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C50 96 12 58 12 34a38 38 0 1 1 76 0C88 58 50 96 50 96z' fill='%23d96b4d'/%3E%3Ccircle cx='50' cy='35' r='16' fill='%23fffdf9'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
@@ -1043,7 +1044,16 @@ function setPickedOsmPos(lat, lng) {
   renderAll();
 }
 function ensureLeaflet() {
-  if (leafletMap) return;
+  if (leafletMap) return true;
+  if (typeof L === "undefined" || !L.map) {
+    // Leaflet CDN failed: keep the rest of the app usable instead of crashing.
+    const el = document.getElementById("realMap");
+    if (el && !el.dataset.leafletFailed) {
+      el.dataset.leafletFailed = "1";
+      el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#6f6457;font-size:14px;font-weight:700;">실제 지도를 불러오지 못했어. 인터넷 연결을 확인하고 새로고침해 줘.<br>장소 목록과 내 경로는 아래에서 그대로 쓸 수 있어!</div>';
+    }
+    return false;
+  }
   leafletMap = L.map("realMap", { zoomControl: true }).setView([35.1796, 129.0756], 12);
   L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=" + encodeURIComponent(USER_LANG) + "&x={x}&y={y}&z={z}", {
     subdomains: ["0", "1", "2", "3"],
@@ -1061,6 +1071,7 @@ function ensureLeaflet() {
     if (getCity().mode !== "osm") return;
     renderOsmMap(true);
   });
+  return true;
 }
 
 function pinSizeForZoom(zoom, inRoute, isFocus) {
@@ -1275,6 +1286,7 @@ function syncCityState() {
     osmStage.style.display = "block";
     ensureLeaflet();
     setTimeout(() => {
+      if (!leafletMap) return;
       leafletMap.invalidateSize();
       leafletMap.setView(city.center, city.zoom || 12);
       renderOsmMap();
@@ -1519,19 +1531,6 @@ function renderCityBar() {
   }
   bar.innerHTML = html;
 
-  const backBtn = document.getElementById("backToSampleBtn");
-  if (backBtn) {
-    backBtn.addEventListener("click", () => {
-      workspaceMode = "sample";
-      document.getElementById("creatorDrawer").classList.remove("open");
-      if (userCities[currentCityId]) currentCityId = "myroute";
-      selectedId = null;
-      focusSingleId = null;
-      syncCityState();
-      renderAll();
-    });
-  }
-
   bar.querySelectorAll("[data-del-city]").forEach(x => {
     x.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1611,14 +1610,135 @@ function renderPresets() {
   });
 }
 
+
+// ---- Real road route (OSRM / OpenStreetMap road geometry, not straight lines) ----
+const roadRouteCache = new Map();
+let roadRouteSeq = 0;
+function roadProfileForBrief() {
+  let t = "";
+  try { const b = loadTripBrief(); t = (b && b.transport) || ""; } catch (e) {}
+  // Car/bus/taxi follow car roads; everything else follows walking paths.
+  return /자차|렌트|자동차|택시|버스|드라이브/.test(t) ? "routed-car" : "routed-foot";
+}
+function roadRouteKey(pts, profile) {
+  return profile + "|" + pts.map(pt => pt[0].toFixed(5) + "," + pt[1].toFixed(5)).join(";");
+}
+// pts: [[lat,lng],...] -> {points:[[lat,lng],...], distance, duration, profile} or null
+function fetchRoadRoute(pts) {
+  if (!pts || pts.length < 2) return Promise.resolve(null);
+  const profile = roadProfileForBrief();
+  const key = roadRouteKey(pts, profile);
+  if (roadRouteCache.has(key)) return roadRouteCache.get(key);
+  const coords = pts.map(pt => pt[1] + "," + pt[0]).join(";");
+  const urls = [
+    "https://routing.openstreetmap.de/" + profile + "/route/v1/driving/" + coords + "?overview=full&geometries=geojson&steps=false",
+    "https://router.project-osrm.org/route/v1/driving/" + coords + "?overview=full&geometries=geojson&steps=false"
+  ];
+  const promise = (async () => {
+    for (const url of urls) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        const data = await r.json();
+        const route = data && data.routes && data.routes[0];
+        const coordsGeo = route && route.geometry && route.geometry.coordinates;
+        if (coordsGeo && coordsGeo.length >= 2) {
+          return {
+            points: coordsGeo.map(c => [c[1], c[0]]),
+            distance: route.distance || 0,
+            duration: route.duration || 0,
+            profile
+          };
+        }
+      } catch (e) { /* try next router */ }
+    }
+    return null;
+  })();
+  roadRouteCache.set(key, promise);
+  return promise;
+}
+function cachedRoadRoute(pts) {
+  // Synchronous peek for canvas drawing; kicks off fetch if missing.
+  if (!pts || pts.length < 2) return null;
+  const key = roadRouteKey(pts, roadProfileForBrief());
+  const hit = roadRouteCache.get(key);
+  if (hit && hit._resolved) return hit._resolved;
+  const promise = fetchRoadRoute(pts);
+  promise.then(v => { promise._resolved = v; });
+  return null;
+}
+async function roadRouteForPlaces(places) {
+  // Illustrated preset places only have x/y: geocode them once so the finished
+  // map can still follow real roads instead of straight lines.
+  for (const pl of (places || [])) {
+    if (typeof pl.lat === "number" && typeof pl.lng === "number") continue;
+    const cacheKey = "mynearkok_geo_" + pl.name;
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      if (cached && typeof cached.lat === "number") { pl.lat = cached.lat; pl.lng = cached.lng; continue; }
+    } catch (e) {}
+    try {
+      const suffix = (typeof getCity === "function" && getCity() && getCity().querySuffix) || "";
+      const hit = await geocodePlace((pl.name + " " + suffix).trim());
+      if (hit) {
+        pl.lat = hit.lat; pl.lng = hit.lng;
+        try { localStorage.setItem(cacheKey, JSON.stringify({ lat: hit.lat, lng: hit.lng })); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  const pts = (places || []).filter(pl => typeof pl.lat === "number" && typeof pl.lng === "number")
+    .map(pl => [pl.lat, pl.lng]);
+  if (pts.length < 2 || pts.length !== (places || []).length) return null;
+  const route = await fetchRoadRoute(pts);
+  if (route) { const pr = roadRouteCache.get(roadRouteKey(pts, route.profile)); if (pr) pr._resolved = route; }
+  return route;
+}
+function drawRoadArrowsOnLeaflet(points, color) {
+  if (!points || points.length < 3 || typeof L === "undefined") return;
+  [0.25, 0.5, 0.75].forEach(frac => {
+    const i = Math.min(points.length - 2, Math.max(0, Math.floor(points.length * frac)));
+    const a = points[i], b = points[i + 1];
+    const ang = Math.atan2(-(b[0] - a[0]), b[1] - a[1]) * 180 / Math.PI;
+    const icon = L.divIcon({
+      className: "",
+      html: '<div style="transform:rotate(' + ang + 'deg);color:' + color + ';font-size:20px;font-weight:900;text-shadow:0 0 3px #fff,0 0 3px #fff;line-height:1;">➤</div>',
+      iconSize: [20, 20], iconAnchor: [10, 10]
+    });
+    L.marker(a, { icon, interactive: false }).addTo(routeLayer);
+  });
+}
+
 function renderIllustMap() {
   const svg = document.getElementById("routeSvg");
   const pts = routeIds.map(id => getPlace(id)).filter(Boolean);
   if (pts.length >= 2) {
     const d = pts.map((p, i) => (i === 0 ? "M " : "L ") + p.x + " " + p.y).join(" ");
+    // Faint dashed guide only until real road geometry arrives.
     svg.innerHTML =
-      '<path d="' + d + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />' +
-      '<path d="' + d + '" fill="none" stroke="#1f2937" stroke-width="1.05" stroke-dasharray="2.1 1.6" stroke-linecap="round" stroke-linejoin="round" />';
+      '<path d="' + d + '" fill="none" stroke="rgba(31,41,55,0.35)" stroke-width="1.05" stroke-dasharray="2.1 1.6" stroke-linecap="round" stroke-linejoin="round" />';
+    const seq = ++roadRouteSeq;
+    const routeKeyAtStart = routeIds.join(",");
+    roadRouteForPlaces(pts).then(road => {
+      if (!road || !road.points || road.points.length < 2) return;
+      if (seq !== roadRouteSeq || routeIds.join(",") !== routeKeyAtStart || focusSingleId) return;
+      // Project road geometry into illustration x/y space via the route places' bounds.
+      const lats = pts.map(pl => pl.lat), lngs = pts.map(pl => pl.lng);
+      const xs = pts.map(pl => pl.x), ys = pts.map(pl => pl.y);
+      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+      const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanLat = Math.max(0.001, maxLat - minLat), spanLng = Math.max(0.001, maxLng - minLng);
+      const rd = road.points.map(g => {
+        const x = minX + ((g[1] - minLng) / spanLng) * Math.max(4, maxX - minX);
+        const y = minY + (1 - (g[0] - minLat) / spanLat) * Math.max(4, maxY - minY);
+        return x.toFixed(2) + " " + y.toFixed(2);
+      });
+      const pathD = "M " + rd.join(" L ");
+      svg.innerHTML =
+        '<path d="' + pathD + '" fill="none" stroke="rgba(255,253,249,0.92)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />' +
+        '<path d="' + pathD + '" fill="none" stroke="#2563eb" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />';
+    });
   } else {
     svg.innerHTML = "";
   }
@@ -1657,7 +1777,7 @@ function renderIllustMap() {
 }
 
 function renderOsmMap(skipFit) {
-  ensureLeaflet();
+  if (!ensureLeaflet() || !markerLayer || !routeLayer) return;
   markerLayer.clearLayers();
   routeLayer.clearLayers();
 
@@ -1691,9 +1811,20 @@ function renderOsmMap(skipFit) {
     if (p && typeof p.lat === "number") pts.push([p.lat, p.lng]);
   });
   if (pts.length >= 2) {
-    L.polyline(pts, { color: "rgba(255,253,249,0.92)", weight: 7 }).addTo(routeLayer);
-    L.polyline(pts, { color: "#1f2937", weight: 3.5, dashArray: "6 8" }).addTo(routeLayer);
+    // Faint dashed guide only while the real road geometry loads.
+    L.polyline(pts, { color: "rgba(31,41,55,0.35)", weight: 3, dashArray: "4 8" }).addTo(routeLayer);
     if (!skipFit) leafletMap.fitBounds(L.latLngBounds(pts), { padding: [44, 44], maxZoom: 15 });
+    const seq = ++roadRouteSeq;
+    const routeKeyAtStart = routeIds.join(",");
+    fetchRoadRoute(pts).then(road => {
+      if (!road || !road.points || road.points.length < 2) return; // keep guide if router unreachable
+      if (seq !== roadRouteSeq || routeIds.join(",") !== routeKeyAtStart || !routeLayer || !leafletMap) return;
+      routeLayer.clearLayers();
+      L.polyline(road.points, { color: "rgba(255,253,249,0.95)", weight: 10, lineCap: "round", lineJoin: "round" }).addTo(routeLayer);
+      L.polyline(road.points, { color: "#2563eb", weight: 5.5, lineCap: "round", lineJoin: "round" }).addTo(routeLayer);
+      drawRoadArrowsOnLeaflet(road.points, "#2563eb");
+      if (!skipFit) leafletMap.fitBounds(L.latLngBounds(road.points), { padding: [44, 44], maxZoom: 15 });
+    });
   }
 
   allPlaces().forEach(p => {
@@ -2663,7 +2794,23 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     }
   }
 
-  // === Charming hand-drawn winding road (cubic Bezier with alternating gentle side bends) ===
+  // === Route: real road geometry (OSRM) when available, winding fallback otherwise ===
+  let roadLine = null;
+  try {
+    if (hasGeo && places.length >= 2 && typeof cachedRoadRoute === "function") {
+      const road = cachedRoadRoute(places.map(p => [p.lat, p.lng]));
+      if (road && road.points && road.points.length >= 2) {
+        const lats = places.map(p => p.lat), lngs = places.map(p => p.lng);
+        const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+        const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+        const spanLat = Math.max(0.002, maxLat - minLat), spanLng = Math.max(0.002, maxLng - minLng);
+        roadLine = road.points.map(g => ({
+          x: Math.max(24, Math.min(W - 24, padL + ((g[1] - minLng) / spanLng) * (W - padL - padR))),
+          y: Math.max(120, Math.min(H - 110, padT + (1 - (g[0] - minLat) / spanLat) * (H - padT - padB)))
+        }));
+      }
+    }
+  } catch (e) { roadLine = null; }
   const routeSegs = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
@@ -2682,10 +2829,14 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   if (routeSegs.length) {
     const tracePath = () => {
       ctx.beginPath();
-      routeSegs.forEach((s, i) => {
-        if (i === 0) ctx.moveTo(s.a.x, s.a.y);
-        ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.b.x, s.b.y);
-      });
+      if (roadLine) {
+        roadLine.forEach((g, i) => { if (i === 0) ctx.moveTo(g.x, g.y); else ctx.lineTo(g.x, g.y); });
+      } else {
+        routeSegs.forEach((s, i) => {
+          if (i === 0) ctx.moveTo(s.a.x, s.a.y);
+          ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.b.x, s.b.y);
+        });
+      }
     };
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -2696,14 +2847,25 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
     tracePath(); ctx.stroke();
     // Coral dashed line on top
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = "#d96b4d";
+    ctx.strokeStyle = roadLine ? "#2563eb" : "#d96b4d";
     ctx.lineWidth = hybrid ? 6 : 7;
-    ctx.setLineDash([14, 12]);
+    ctx.setLineDash(roadLine ? [] : [14, 12]);
     tracePath(); ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
-    // Midpoint arrow rotated tangent to the curve
-    routeSegs.forEach(s => {
+    // Direction arrows along the real road (or midpoint arrows on fallback curve)
+    if (roadLine) {
+      [0.25, 0.5, 0.75].forEach(frac => {
+        const i = Math.min(roadLine.length - 2, Math.max(0, Math.floor(roadLine.length * frac)));
+        const a = roadLine[i], b = roadLine[i + 1];
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(ang);
+        ctx.fillStyle = "#1d4ed8"; ctx.strokeStyle = "#fff6e6"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-11, -10); ctx.lineTo(-6, 0); ctx.lineTo(-11, 10); ctx.closePath();
+        ctx.fill(); ctx.stroke(); ctx.restore();
+      });
+    }
+    (roadLine ? [] : routeSegs).forEach(s => {
       const t = 0.5, u = 1 - t;
       const px = u*u*u*s.a.x + 3*u*u*t*s.c1.x + 3*u*t*t*s.c2.x + t*t*t*s.b.x;
       const py = u*u*u*s.a.y + 3*u*u*t*s.c1.y + 3*u*t*t*s.c2.y + t*t*t*s.b.y;
@@ -2869,53 +3031,72 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg) {
   // Numbered cute pins + non-overlapping pill labels (plain canvas fallback)
   const placedLabels = [];
   pts.forEach((pt, idx) => {
-    const color = CAT_COLOR[pt.p.cat] || "#d96b4d";
-    // Drop shadow
-    ctx.fillStyle = "rgba(61,44,36,0.16)";
-    ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 24, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
-    // Circle pin
-    ctx.fillStyle = idx === 0 ? "#2f6f68" : color;
-    ctx.beginPath(); ctx.arc(pt.x, pt.y, 24, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.stroke();
-    ctx.fillStyle = "#fff";
-    ctx.font = "800 22px sans-serif";
+    const color = idx === 0 ? "#2f6f68" : (CAT_COLOR[pt.p.cat] || "#d96b4d");
+    ctx.fillStyle = color; ctx.strokeStyle = "#fff"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "800 24px sans-serif";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(String(idx + 1), pt.x, pt.y + 1);
-    // Label pill with collision dodge
-    const label = (idx === 0 ? "출발 · " : "") + (pt.p.name.length > 13 ? pt.p.name.slice(0, 13) + "…" : pt.p.name);
-    ctx.font = "800 18px sans-serif";
-    const tw = ctx.measureText(label).width + 24;
-    const lx = Math.max(24, Math.min(W - 24 - tw, pt.x - tw / 2));
-    let ly = pt.y + (idx % 2 === 0 ? -62 : 34);
-    for (let tryN = 0; tryN < 8; tryN++) {
-      const hit = placedLabels.some(r => lx < r.x + r.w + 6 && lx + tw + 6 > r.x && ly < r.y + r.h + 4 && ly + 32 + 4 > r.y);
+
+    const title = (idx === 0 ? "★ " : "") + pt.p.name;
+    const sub = pt.p.area || CAT_LABEL[pt.p.cat] || "";
+    ctx.font = "800 25px sans-serif";
+    const tw = Math.min(430, Math.max(ctx.measureText(title).width, ctx.measureText(sub).width * 0.82) + 36);
+    const bh = sub ? 76 : 50;
+    let bx = Math.max(MAP.x + 14, Math.min(MAP.x + MAP.w - 14 - tw, pt.x - tw / 2));
+    let by = pt.y - bh - 78;
+    if (by < MAP.y + 16) by = pt.y + 92;
+    for (let t = 0; t < 12; t++) {
+      const hit = placed.some(r => bx < r.x + r.w + 8 && bx + tw + 8 > r.x && by < r.y + r.h + 8 && by + bh + 8 > r.y)
+        || pts.some(q => q.x > bx - 34 && q.x < bx + tw + 34 && q.y > by - 34 && q.y < by + bh + 34);
       if (!hit) break;
-      ly += (idx % 2 === 0 ? -36 : 36);
-      if (ly < 118) ly = pt.y + 34 + tryN * 14;
-      if (ly > H - 64) ly = pt.y - 62 - tryN * 14;
+      by += (by < pt.y ? -84 : 84);
+      if (by < MAP.y + 16) by = pt.y + 92 + t * 20;
+      if (by + bh > MAP.y + MAP.h - 16) by = pt.y - bh - 78 - t * 20;
     }
-    ly = Math.max(118, Math.min(H - 64, ly));
-    placedLabels.push({ x: lx, y: ly, w: tw, h: 32 });
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#e6cfa8";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(lx, ly, tw, 32, 12);
-    else ctx.rect(lx, ly, tw, 32);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#3d2c24";
-    ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(label, lx + 12, ly + 17);
+    by = Math.max(MAP.y + 16, Math.min(MAP.y + MAP.h - 16 - bh, by));
+    placed.push({ x: bx, y: by, w: tw, h: bh });
+    ctx.strokeStyle = color; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(bx + tw / 2, by + (by < pt.y ? bh : 0)); ctx.lineTo(pt.x, pt.y - 24); ctx.stroke();
+    ctx.fillStyle = "rgba(255,253,249,0.96)"; rr(bx, by, tw, bh, 16); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 3; rr(bx, by, tw, bh, 16); ctx.stroke();
+    ctx.fillStyle = "#3d2c24"; ctx.font = "800 25px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(fit(title, tw - 28), bx + tw / 2, by + (sub ? 27 : bh / 2 + 1));
+    if (sub) {
+      ctx.fillStyle = "#6f6457"; ctx.font = "600 20px sans-serif";
+      ctx.fillText(fit(sub, tw - 28), bx + tw / 2, by + 56);
+    }
   });
+  ctx.restore();
+  ctx.strokeStyle = "#d8bf9e"; ctx.lineWidth = 3; rr(MAP.x, MAP.y, MAP.w, MAP.h, 26); ctx.stroke();
 
-  // Footer summary
-  ctx.fillStyle = "#a0826b";
-  ctx.font = "600 16px sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText("MyNear콕 · 내 여행 지도 (실제 위치 비율 기반)", W - 46, H - 36);
-  ctx.textAlign = "left";
+  // bottom boxes: food / shops / essential check (from actual route + brief)
+  const byCat = cats => places.filter(p => cats.includes(p.cat)).map(p => p.name);
+  const food = byCat(["market"]);
+  const shops = byCat(["near"]);
+  const checks = [];
+  if (brief && brief.transport) checks.push("이동: " + brief.transport + (brief.startPoint ? " · 출발 " + brief.startPoint : ""));
+  if (brief && brief.days) checks.push("일정: " + brief.days + (brief.who ? " · " + brief.who : ""));
+  checks.push("번호 순서대로 이동 · 총 " + places.length + "곳");
+  checks.push("영업시간·휴무는 가기 전 한 번 더 확인");
+  const boxes = [
+    { title: "[먹거리] 음식점·카페", color: "#c7432f", bg: "#fdf0ec", lines: food.length ? food : ["경로에 음식점을 담으면 여기 정리돼"] },
+    { title: "[상가] 쇼핑·주변 상가", color: "#a9741f", bg: "#fdf6e3", lines: shops.length ? shops : byCat(["visit"]).slice(0, 3).length ? byCat(["visit"]).slice(0, 3) : ["경로에 상가를 담으면 여기 정리돼"] },
+    { title: "[필수] 체크", color: "#2563eb", bg: "#eef3fd", lines: checks },
+  ];
+  const boxY = MAP.y + MAP.h + 22, boxH = H - boxY - 30, boxW = (W - 72 - 24) / 3;
+  boxes.forEach((box, i) => {
+    const x = 36 + i * (boxW + 12);
+    ctx.fillStyle = box.bg; rr(x, boxY, boxW, boxH, 16); ctx.fill();
+    ctx.strokeStyle = box.color; ctx.lineWidth = 2.5; rr(x, boxY, boxW, boxH, 16); ctx.stroke();
+    ctx.fillStyle = "#3d2c24"; ctx.font = "800 25px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(fit(box.title, boxW - 36), x + 20, boxY + 42);
+    ctx.font = "600 22px sans-serif"; ctx.fillStyle = "#4f4238";
+    box.lines.slice(0, 4).forEach((line, li) => {
+      ctx.fillText(fit("· " + line, boxW - 36), x + 20, boxY + 82 + li * 34);
+    });
+  });
 }
-
 document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const city = getCity();
   const dm = loadDayMap(city.id);
@@ -2938,7 +3119,8 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
   if (bgImg) {
     // 1) Dynamic Hybrid Watercolor Map (부산 · 후쿠오카 · 오사카):
-    //    clean text-free watercolor illustration + the user's real registered pins, winding route & day tabs
+    //    clean text-free watercolor illustration + the user's real registered pins, real-road route & day tabs
+    await roadRouteForPlaces(routePlaces);
     drawInstantHanddrawnMap(city, routePlaces, brief, 0, bgImg);
     const cv = document.getElementById("hdCanvas");
     if (cv) {
@@ -2965,6 +3147,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
     openHdLightbox(presetMapUrl, title + " · 수채화 완성본", nid);
     playMeow();
   } else {
+    await roadRouteForPlaces(routePlaces);
     // 3) Plain Canvas hand-drawn fallback for cities without a watercolor bg yet
     drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
     const cv = document.getElementById("hdCanvas");
@@ -3161,6 +3344,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic) {
     const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
       .map(id => getPlace(id)).filter(Boolean);
     if (!places.length) return;
+    await roadRouteForPlaces(places);
     const bgUrl = findCityWatercolorBg(city.label);
     const bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
     drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
@@ -3227,6 +3411,7 @@ document.getElementById("hdSaveBtn").addEventListener("click", async () => {
       .map(id => getPlace(id)).filter(Boolean);
     let bgImg = null;
     if (places.length) {
+      await roadRouteForPlaces(places);
       const bgUrl = findCityWatercolorBg(city.label);
       bgImg = bgUrl ? await loadImageAsync(bgUrl) : null;
       drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter, bgImg);
@@ -3355,7 +3540,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
     if (pendingPos && typeof pendingPos.lat === "number") {
       np.lat = pendingPos.lat;
       np.lng = pendingPos.lng;
-      leafletMap.panTo([np.lat, np.lng]);
+      if (leafletMap) leafletMap.panTo([np.lat, np.lng]);
     } else {
       subBtn.disabled = true;
       pickCoordText.textContent = "실제 지도에서 '" + name + "' 위치 찾는 중…";
@@ -3365,7 +3550,7 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
       if (hit) {
         np.lat = hit.lat; np.lng = hit.lng;
         np.area = "자동 검색됨";
-        leafletMap.setView([np.lat, np.lng], Math.max(13, hit.zoom || 13));
+        if (leafletMap) leafletMap.setView([np.lat, np.lng], Math.max(13, hit.zoom || 13));
       } else {
         pickCoordText.textContent = "'" + name + "' 위치를 못 찾았어. 주소를 같이 적거나 [직접 찍기] 써 줘!";
         return;
