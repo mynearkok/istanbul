@@ -4510,12 +4510,7 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
     }
   }
 
-  // === Place illustrations under the pins (building/place picture per stop) ===
-  pts.forEach((pt, idx) => {
-    if (isRealFinished) return;
-    const s = pts.length > 6 ? 0.78 : 1.02;
-    drawPlaceIllustration(ctx, pt.p, pt.x, pt.y + 16, s);
-  });
+  // Flat building stickers removed: keep the watercolor map clean under cat pins!
 
   // === Course line crawling along real road geometry ===
   let road = null, roadLine = null, courseMids = [];
