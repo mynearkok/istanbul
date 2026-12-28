@@ -1999,9 +1999,10 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       nearbyVisible = true;
       nearbyFitPending = true;
       nearbyFitRouteKey = null;
-      // Draw the loaded nearby pins on the whole picture map when the
-      // city has one (e.g. all of Jeju island), not only on the real map.
-      if (wholePictureMap(city)) mapViewMode = "illust";
+      // Keep the map mode the user is looking at (2026-12-28): nearby
+      // pins draw on the real map when called from the real map, and
+      // on the picture map when called from the picture map. Never
+      // force-switch to the picture map here.
       // Show every loaded category on the map right away.
       currentFilter = "all";
       document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
@@ -3401,8 +3402,10 @@ function renderDirectory() {
       selectedId = row.dataset.select;
       focusSingleId = row.dataset.select;
       pinCalloutVisible = true;
-      if (wholePictureMap(getCity())) { mapViewMode = "illust"; applyMapView(); }
-      renderAll(true);
+      // Keep the current map mode: list tap focuses the place on
+      // whichever map is open (real map centres on it, picture map
+      // shows its pin) instead of forcing the picture map.
+      renderAll(effectiveMapMode() !== "osm");
       document.getElementById("mapWrap").scrollIntoView({ behavior: "smooth", block: "center" });
     });
   });
