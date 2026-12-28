@@ -1479,23 +1479,23 @@ async function geocodePlace(query) {
   return null;
 }
 
-let workspaceMode = "sample"; // "sample" | "my"
+let workspaceMode = "my"; // default: only show user-created city tabs
 function renderCityBar() {
   const bar = document.getElementById("cityBar");
   const all = getAllCities();
-  const keys = Object.keys(all).filter(k => workspaceMode === "my" ? Boolean(userCities[k]) : true);
+  const keys = Object.keys(userCities);
   let html = "";
-  if (workspaceMode === "my") {
-    html += '<button type="button" class="city-tab" id="backToSampleBtn" style="background:#f3f0ea;color:#4a433d;border-color:#d5cec4;">← 샘플 지도 보기</button>';
+  if (!keys.length) {
+    html = '<span style="font-size:12.5px;color:#b8aa98;padding:6px 4px;">아직 만든 지도가 없어! 위 <b>+ 내 여행 지도 만들기</b>나 <b>1. 시작</b>에서 도시를 추가해 봐.</span>';
+  } else {
+    html = keys.map(k => {
+      const c = all[k] || userCities[k];
+      return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
+        + escapeHtml(c.label)
+        + ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>'
+        + '</button>';
+    }).join("");
   }
-  html += keys.map(k => {
-    const c = all[k];
-    const isUser = Boolean(userCities[k]);
-    return '<button type="button" class="city-tab' + (k === currentCityId ? " active" : "") + '" data-city="' + escapeHtml(k) + '">'
-      + escapeHtml(c.label)
-      + (isUser ? ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>' : '')
-      + '</button>';
-  }).join("");
   bar.innerHTML = html;
 
   const backBtn = document.getElementById("backToSampleBtn");
