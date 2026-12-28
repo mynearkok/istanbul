@@ -2768,7 +2768,7 @@ function renderPinCallout() {
     px = stageRect.left - wrapRect.left + illustZoom.x + (ix / 100) * stageRect.width * illustZoom.scale;
     py = stageRect.top - wrapRect.top + illustZoom.y + (iy / 100) * stageRect.height * illustZoom.scale;
   }
-  const rIdx = routeIds.indexOf(p.id);
+  const rIdx = activeRouteIdsForDay().indexOf(p.id);
   const lines = placeCalloutLines(p, rIdx);
   const color = rIdx === 0 ? "#2f6f68" : (CAT_COLOR[p.cat] || "#d96b4d");
   box.style.borderColor = color;
@@ -3488,7 +3488,7 @@ function renderDetail() {
     box.innerHTML = '<p class="detail-desc" style="margin:0;color:var(--muted);">아직 담긴 장소가 없어! 위 <strong>직접 입력</strong> 칸에 가고 싶은 곳을 적어 첫 핀을 꽂아 봐.</p>';
     return;
   }
-  const rIdx = routeIds.indexOf(p.id);
+  const rIdx = activeRouteIdsForDay().indexOf(p.id);
   const inRoute = rIdx >= 0;
   const mapUrl = (typeof p.lat === "number")
     ? ("https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng)
@@ -3620,8 +3620,9 @@ function renderDirectory() {
         : '○ 주변 핀이 꺼져 있어. 지도 왼쪽 위 버튼으로 다시 켤 수 있어.')
       + '</div>'
     : "";
+  const dayIds = activeRouteIdsForDay();
   grid.innerHTML = nearbyNote + list.map(p => {
-    const rIdx = routeIds.indexOf(p.id);
+    const rIdx = dayIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     const dist = isNearbyPlace(p) ? nearbyDistText(p) : "";
     const noCoord = isNearbyPlace(p) && typeof p.lat !== "number";
@@ -5508,6 +5509,11 @@ document.getElementById("customAddForm").addEventListener("submit", async (e) =>
 
   customPlaces.push(np);
   routeIds.push(np.id);
+  {
+    const dmAdd = loadDayMap(city.id);
+    dmAdd[np.id] = activeDayFilter >= 1 ? activeDayFilter : 1;
+    saveDayMap(city.id, dmAdd);
+  }
   selectedId = np.id;
   pendingPos = null;
   clearPickTempMarker();
