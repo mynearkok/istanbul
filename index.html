@@ -702,6 +702,7 @@
         <p>담긴 순서대로 구글맵 길찾기 · 공유 · 손그림 지도 제작 요청까지 한 번에!</p>
       </div>
       <div class="presets" id="presetBar"></div>
+      <div id="dayTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px;"></div>
       <div id="routeTray"></div>
 
       <a id="gmapLink" class="gmap-btn disabled" href="https://www.google.com/maps/" target="_blank" rel="noopener">
@@ -1602,14 +1603,70 @@ function renderOsmMap(skipFit) {
   });
 }
 
+const DAY_MAP_STORE = "mynearkok_day_map_v1_";
+let activeDayFilter = 0; // 0 = 전체, 1/2/3 = N일차
+function loadDayMap(cid) {
+  try { return JSON.parse(localStorage.getItem(DAY_MAP_STORE + cid) || "{}"); } catch (e) { return {}; }
+}
+function saveDayMap(cid, m) {
+  try { localStorage.setItem(DAY_MAP_STORE + cid, JSON.stringify(m)); } catch (e) {}
+}
+function getTotalDays() {
+  const b = loadTripBrief();
+  if (b && b.days === "당일치기") return 1;
+  if (b && b.days === "1박2일") return 2;
+  return 3;
+}
+function getPlaceDay(cid, pid, dm) {
+  const d = dm[pid];
+  return (d === 1 || d === 2 || d === 3) ? d : 1;
+}
+function renderDayTabs(city, dm) {
+  const box = document.getElementById("dayTabs");
+  if (!box) return;
+  const maxD = Math.max(getTotalDays(), ...routeIds.map(id => getPlaceDay(city.id, id, dm)), 1);
+  if (activeDayFilter > maxD) activeDayFilter = 0;
+  const tabs = [{ d: 0, label: "전체 (" + routeIds.length + ")" }];
+  for (let d = 1; d <= maxD; d++) {
+    const cnt = routeIds.filter(id => getPlaceDay(city.id, id, dm) === d).length;
+    tabs.push({ d, label: d + "일차 (" + cnt + ")" });
+  }
+  box.innerHTML = tabs.map(t =>
+    '<button type="button" data-day-tab="' + t.d + '" style="padding:6px 11px;border-radius:999px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid '
+    + (activeDayFilter === t.d ? '#d96b4d;background:#d96b4d;color:#fff' : '#e0c9b2;background:#fffaf4;color:#5a4335') + ';">'
+    + escapeHtml(t.label) + '</button>'
+  ).join("");
+  box.querySelectorAll("[data-day-tab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeDayFilter = Number(btn.dataset.dayTab);
+      renderRouteTray();
+      const previewCard = document.getElementById("handdrawnPreviewCard");
+      if (previewCard && previewCard.style.display === "block") {
+        const filtered = activeDayFilter === 0
+          ? routeIds.map(id => getPlace(id)).filter(Boolean)
+          : routeIds.filter(id => getPlaceDay(city.id, id, loadDayMap(city.id)) === activeDayFilter).map(id => getPlace(id)).filter(Boolean);
+        if (filtered.length) drawInstantHanddrawnMap(city, filtered, loadTripBrief(), activeDayFilter);
+      }
+    });
+  });
+}
+
 function renderRouteTray() {
   const city = getCity();
+  const dm = loadDayMap(city.id);
+  const maxD = Math.max(getTotalDays(), 3);
   document.getElementById("routeCountBadge").textContent = city.label + " · " + routeIds.length + "곳";
+  renderDayTabs(city, dm);
   const tray = document.getElementById("routeTray");
+  const visibleEntries = routeIds.map((id, i) => ({ id, i, d: getPlaceDay(city.id, id, dm) }))
+    .filter(x => activeDayFilter === 0 || x.d === activeDayFilter);
   if (routeIds.length === 0) {
     tray.innerHTML = '<div class="route-empty">위 <strong>직접 입력</strong>에 장소를 적거나<br>지도 핀을 눌러 <strong>[+ 경로에 담기]</strong>를 해 봐!</div>';
+  } else if (visibleEntries.length === 0) {
+    tray.innerHTML = '<div class="route-empty"><strong>' + activeDayFilter + '일차</strong>에 아직 담긴 장소가 없어.<br>전체 탭에서 항목 옆 <strong>일차 버튼</strong>을 눌러 옮겨 봐!</div>';
   } else {
-    tray.innerHTML = '<div class="route-list">' + routeIds.map((id, i) => {
+    tray.innerHTML = '<div class="route-list">' + visibleEntries.map(entry => {
+      const id = entry.id, i = entry.i, pDay = entry.d;
       const p = getPlace(id);
       if (!p) return "";
       return '<div class="route-item">'
@@ -1619,11 +1676,22 @@ function renderRouteTray() {
         + '<div class="step-area">' + escapeHtml(p.area) + '</div>'
         + '</div>'
         + '<div class="step-actions">'
+        + '<button class="icon-btn" data-day-cycle="' + escapeHtml(id) + '" title="일차 바꾸기" style="width:auto;padding:0 6px;font-size:11px;font-weight:800;color:#c26a2b;border-color:#e8c7ab;background:#fff4eb;">' + pDay + '일</button>'
         + '<button class="icon-btn" data-move="up" data-idx="' + i + '"' + (i === 0 ? " disabled" : "") + '>▲</button>'
         + '<button class="icon-btn" data-move="down" data-idx="' + i + '"' + (i === routeIds.length - 1 ? " disabled" : "") + '>▼</button>'
         + '<button class="icon-btn del" data-del="' + i + '">✕</button>'
         + '</div></div>';
     }).join("") + '</div>';
+
+    tray.querySelectorAll("[data-day-cycle]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pid = btn.dataset.dayCycle;
+        const cur = getPlaceDay(city.id, pid, dm);
+        dm[pid] = (cur % maxD) + 1;
+        saveDayMap(city.id, dm);
+        renderRouteTray();
+      });
+    });
 
     tray.querySelectorAll("[data-move]").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -2057,7 +2125,7 @@ document.getElementById("reloadNearbyBtn").addEventListener("click", () => {
   }
 });
 
-function drawInstantHanddrawnMap(city, places, brief) {
+function drawInstantHanddrawnMap(city, places, brief, dayNum) {
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;
   const ctx = cv.getContext("2d");
@@ -2079,7 +2147,8 @@ function drawInstantHanddrawnMap(city, places, brief) {
   // Header banner
   ctx.fillStyle = "#3d2c24";
   ctx.font = "800 38px sans-serif";
-  ctx.fillText("🐾 MyNear콕 · " + city.label + " 손그림 경로 지도", 52, 76);
+  const dayLabel = dayNum && dayNum > 0 ? (" · " + dayNum + "일차") : "";
+  ctx.fillText("🐾 MyNear콕 · " + city.label + dayLabel + " 손그림 경로 지도", 52, 76);
   const subParts = [];
   if (brief && brief.transport) subParts.push(brief.transport);
   if (brief && brief.startPoint) subParts.push("출발:" + brief.startPoint);
@@ -2178,7 +2247,11 @@ function drawInstantHanddrawnMap(city, places, brief) {
 
 document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const city = getCity();
-  const routePlaces = routeIds.map(id => getPlace(id)).filter(Boolean);
+  const dm = loadDayMap(city.id);
+  const routePlaces = (activeDayFilter === 0
+    ? routeIds
+    : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter)
+  ).map(id => getPlace(id)).filter(Boolean);
   const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
   const msg = document.getElementById("shareMsg");
   if (!routePlaces.length) {
@@ -2188,7 +2261,7 @@ document.getElementById("requestMapBtn").addEventListener("click", async () => {
   const brief = loadTripBrief();
   const previewCard = document.getElementById("handdrawnPreviewCard");
   previewCard.style.display = "block";
-  drawInstantHanddrawnMap(city, routePlaces, brief);
+  drawInstantHanddrawnMap(city, routePlaces, brief, activeDayFilter);
   previewCard.scrollIntoView({ behavior: "smooth", block: "center" });
 
   const briefLine = brief
@@ -2208,7 +2281,8 @@ document.getElementById("hdSaveBtn").addEventListener("click", () => {
   const cv = document.getElementById("hdCanvas");
   if (!cv) return;
   const a = document.createElement("a");
-  a.download = "mynearkok-" + (getCity().label || "map") + ".png";
+  const daySuffix = activeDayFilter > 0 ? ("-" + activeDayFilter + "일차") : "";
+  a.download = "mynearkok-" + (getCity().label || "map") + daySuffix + ".png";
   a.href = cv.toDataURL("image/png");
   a.click();
 });
