@@ -608,7 +608,7 @@
 
     <button type="button" class="ts-go-btn" id="tsGoBtn">내 여행 지도 콕! 시작하기</button>
     <p class="ts-msg" id="tsMsg" aria-live="polite"></p>
-    <button type="button" class="ts-skip-btn" id="tsSkipBtn">건너뛰고 샘플 지도 바로 보기</button>
+    <button type="button" class="ts-skip-btn" id="tsSkipBtn" style="width:100%;margin-top:8px;padding:13px 16px;border-radius:12px;border:1.5px solid #d99b6c;background:rgba(255,244,235,0.14);color:#fff6ed;font-size:14.5px;font-weight:800;text-decoration:none;cursor:pointer;">🗺️ 내가 만들던 지도 이어보기</button>
   </section>
 
   <div class="trip-brief-bar" id="tripBriefBar">
@@ -1495,6 +1495,13 @@ function renderCityBar() {
         + ' <span class="city-del" data-del-city="' + escapeHtml(k) + '" title="삭제" style="margin-left:5px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.28);font-weight:900;">×</span>'
         + '</button>';
     }).join("");
+  }
+  const _skipEl = document.getElementById("tsSkipBtn");
+  if (_skipEl) {
+    const _cnt = Object.keys(userCities || {}).length;
+    _skipEl.textContent = _cnt > 0
+      ? ("🗺️ 내가 만들던 지도 이어보기 (" + _cnt + "개)")
+      : "🗺️ 지도 바로 보기";
   }
   bar.innerHTML = html;
 
@@ -2955,9 +2962,26 @@ async function fetchLiveGatewayOptions(dest, trans) {
     });
   });
 
-  document.getElementById("tsSkipBtn").addEventListener("click", () => {
-    setPage("map");
-  });
+  const skipBtnEl = document.getElementById("tsSkipBtn");
+  function updateSkipBtnLabel() {
+    if (!skipBtnEl) return;
+    const cnt = Object.keys(userCities || {}).length;
+    skipBtnEl.textContent = cnt > 0
+      ? ("🗺️ 내가 만들던 지도 이어보기 (" + cnt + "개)")
+      : "🗺️ 지도 바로 보기";
+  }
+  updateSkipBtnLabel();
+  if (skipBtnEl) {
+    skipBtnEl.addEventListener("click", () => {
+      const uks = Object.keys(userCities || {});
+      if (uks.length && !userCities[currentCityId]) {
+        currentCityId = uks[uks.length - 1];
+        syncCityState();
+        renderAll();
+      }
+      setPage("map");
+    });
+  }
   document.getElementById("tripBriefEditBtn").addEventListener("click", () => {
     const b = loadTripBrief();
     if (b && b.dest) destInput.value = b.dest;
