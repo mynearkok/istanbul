@@ -1796,6 +1796,38 @@ async function loadDetailPhoto(p, imgEl) {
   imgEl.style.display = "none";
 }
 
+const GATEWAY_EXIT_GUIDE = {
+  "시모노세키항": "1층 입국심사 후 정면 출구 → 왼편 산덴버스 정류장(가라토시장 15분 · 시모노세키역 10분) 또는 택시 승강장",
+  "시모노세키역": "동쪽 출구(East Exit) → 산덴버스 로터리(가라토시장·히노야마 방면) · 서쪽 출구는 항구·택시 방면",
+  "간사이국제공항": "1터미널 1층 입국장 → 2층 육교 건너 JR·난카이역(난바 특급 라피트 34분 · 교토 하루카 75분)",
+  "이타미공항": "도착 로비 정면 → 오사카 모노레일역 또는 리무진 버스(우메다·난바 약 30~40분)",
+  "나리타국제공항": "도착 로비 지하 → JR·게이세이역(스카이라이너 닛포리 36분 · N'EX 도쿄역 55분)",
+  "하네다공항": "3터미널 2층 출구 → 도쿄모노레일·게이큐선(하마마쓰초 13분 · 시나가와 13분)",
+  "타오위안국제공항": "1층 입국장 → 공항 MRT(타이베이 메인역 급행 35분) 또는 1819 리무진 버스",
+  "송산공항": "출구 바로 앞 → MRT 문후선 송산공항역(타이베이 시내 15~20분)",
+  "제주국제공항": "1층 1~5번 게이트 → 1층 밖 버스 정류장(시내·급행 101/102) · 5번 게이트 건너편 렌터카 셔틀",
+  "제주항": "터미널 정문 → 시내버스 정류장(동문시장·제주시청 10~15분) 또는 택시 승강장",
+  "부산항 국제여객터미널": "2층 입국장 출구 → 1층 순환버스·택시 또는 도보 10분 연결(부산역 KTX)",
+  "부산역": "1층 광장 출구 → 도시철도 1호선(남포·서면·해운대) · 버스 중앙차로",
+  "김해국제공항": "1층 도착장 → 경전철 공항역(사상역 7분, 2호선 환승 → 서면 30분)",
+  "인천국제공항": "1층 도착장(A~F 출구) → 지하1층 공항철도 AREX(서울역 직통 43분) · 리무진 버스",
+  "김포국제공항": "1층 도착장 → 지하 연결통로(5·9호선·공항철도, 홍대입구 14분 · 강남 35분)",
+  "후쿠오카공항": "국제선 1층 출구 → 무료 셔틀버스(국내선 지하철역 15분 → 하카타역 5분 · 텐진 11분)",
+  "하카타항": "1층 입국장 정문 → 버스 정류장(텐진·하카타역 15~20분) · 택시 승강장",
+  "이스탄불 공항": "도착층 출구 → 지하철 M11호선 또는 Havaist 리무진(탁심 50분 · 술탄아흐메트 60분)",
+  "사비하 괵첸": "도착층 출구 → 지하철 M4호선(카드쾨이 45분) 또는 Havabus(탁심 60~90분)"
+};
+function findGatewayExitGuide(name) {
+  const n = String(name || "");
+  for (const k of Object.keys(GATEWAY_EXIT_GUIDE)) {
+    if (n.includes(k)) return GATEWAY_EXIT_GUIDE[k];
+  }
+  if (/(공항|항|터미널|역|Airport|Port|Station)/i.test(n)) {
+    return "도착 로비 출구 표지판(Exit / 出口 / Çıkış) 따라 대중교통(버스·전철) 또는 택시 승강장으로 이동해! 아래 [구글 리뷰·지도]에서 실시간 노선을 바로 볼 수 있어.";
+  }
+  return "";
+}
+
 function renderDetail() {
   const box = document.getElementById("detailBox");
   const p = getPlace(selectedId) || allPlaces()[0];
@@ -1813,12 +1845,19 @@ function renderDetail() {
   const blogUrl = "https://search.naver.com/search.naver?where=view&query=" + encodeURIComponent(cityTag + " " + searchName + " 후기");
   const naverMapUrl = "https://map.naver.com/p/search/" + encodeURIComponent(searchName + " " + cityTag);
 
+  const exitTip = findGatewayExitGuide(p.name + " " + (p.origName || ""));
+  const exitHtml = exitTip
+    ? '<div style="margin:8px 0;padding:10px 12px;border-radius:12px;background:#fff4eb;border:1px solid #f0cba8;font-size:12.5px;line-height:1.5;color:#3d2c24;">'
+      + '<strong style="color:#c26a2b;">🚪 출입구 · 시내 나가는 길</strong><br>' + escapeHtml(exitTip) + '</div>'
+    : "";
+
   box.innerHTML = '<img id="detailPhoto" class="detail-photo" data-pid="' + escapeHtml(p.id) + '" alt="' + escapeHtml(p.name) + ' 대표사진" style="display:none;">'
     + '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
     + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? "강력추천" : CAT_LABEL[p.cat]) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(p.area) + (inRoute ? " · " + (rIdx + 1) + "번째 추천" : "") + '</div>'
     + '<div id="detailMeta" class="detail-area" data-pid="' + escapeHtml(p.id) + '" style="display:none;color:#c26a2b;font-weight:700;margin-top:4px;"></div>'
+    + exitHtml
     + '<p class="detail-desc">' + escapeHtml(p.desc) + '</p>'
     + '<div class="detail-btns">'
     + '<button type="button" id="toggleRouteBtn" class="btn-primary' + (inRoute ? " in-route" : "") + '">'
