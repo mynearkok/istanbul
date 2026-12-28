@@ -2317,7 +2317,7 @@ function renderCityBar() {
   const keys = Object.keys(userCities);
   const city = getCity();
   const dm = loadDayMap(city.id);
-  const maxD = Math.max(getTotalDays(), ...routeIds.flatMap(id => getPlaceDays(city.id, id, dm)), 3);
+  const maxD = Math.max(getTotalDays(), ...routeIds.flatMap(id => getPlaceDays(city.id, id, dm)), 1);
   if (activeDayFilter > maxD) activeDayFilter = 0;
 
   let html = "";
@@ -3152,7 +3152,7 @@ function getTotalDays() {
   return 3;
 }
 function getPlaceDays(cid, pid, dm) {
-  const maxD = Math.max(getTotalDays(), 3);
+  const maxD = Math.max(getTotalDays(), 1);
   const raw = dm[pid];
   if (Array.isArray(raw)) {
     const clean = Array.from(new Set(raw.map(Number).filter(n => n >= 1 && n <= Math.max(maxD, 7)))).sort((a, b) => a - b);
