@@ -2591,19 +2591,34 @@ function openHdLightbox(imgSrc, titleText, itemId) {
   activeLightboxId = itemId || null;
   img.src = imgSrc;
   if (ttl) ttl.textContent = titleText || "";
+  // Stage 1: hide map first so big "완성~!" shines alone in the center!
+  img.style.transition = "none";
+  img.style.opacity = "0";
+  img.style.transform = "scale(.88)";
+  if (ttl) { ttl.style.transition = "none"; ttl.style.opacity = "0"; }
   lb.style.display = "flex";
   if (toast) {
     toast.style.transition = "none";
     toast.style.opacity = "0";
-    toast.style.transform = "translate(-50%,-50%) scale(.65)";
+    toast.style.transform = "translate(-50%,-50%) scale(.55)";
     void toast.offsetWidth;
-    toast.style.transition = "opacity .35s ease,transform .42s cubic-bezier(.22,1.45,.36,1)";
+    toast.style.transition = "opacity .35s ease,transform .45s cubic-bezier(.22,1.5,.36,1)";
     toast.style.opacity = "1";
-    toast.style.transform = "translate(-50%,-50%) scale(1.06)";
+    toast.style.transform = "translate(-50%,-50%) scale(1.12)";
+    // Stage 2: after 1.15s fade out "완성~!" and reveal the watercolor map big!
     setTimeout(() => {
+      toast.style.transition = "opacity .35s ease,transform .35s ease";
       toast.style.opacity = "0";
-      toast.style.transform = "translate(-50%,-50%) scale(.92)";
-    }, 1700);
+      toast.style.transform = "translate(-50%,-50%) scale(.9)";
+      img.style.transition = "opacity .45s ease,transform .48s cubic-bezier(.22,1.25,.36,1)";
+      img.style.opacity = "1";
+      img.style.transform = "scale(1)";
+      if (ttl) { ttl.style.transition = "opacity .45s ease"; ttl.style.opacity = "1"; }
+    }, 1150);
+  } else {
+    img.style.opacity = "1";
+    img.style.transform = "scale(1)";
+    if (ttl) ttl.style.opacity = "1";
   }
 }
 (function initHdLightboxClose() {
@@ -2687,18 +2702,25 @@ document.getElementById("hdSaveBtn").addEventListener("click", () => {
   const msg = document.getElementById("shareMsg");
   if (!cv) return;
   try {
-    const dataUrl = cv.toDataURL("image/jpeg", 0.78);
+    // Always redraw fresh watercolor map BEFORE saving & revealing popup!
+    const city = getCity();
+    const dm = loadDayMap(city.id);
+    const places = (activeDayFilter === 0 ? routeIds : routeIds.filter(id => getPlaceDay(city.id, id, dm) === activeDayFilter))
+      .map(id => getPlace(id)).filter(Boolean);
+    if (places.length) {
+      drawInstantHanddrawnMap(city, places, loadTripBrief(), activeDayFilter);
+    }
+    const dataUrl = cv.toDataURL("image/jpeg", 0.82);
     const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
-    const title = (getCity().label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
+    const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
+    const nid = "hd_" + Date.now();
     const list = loadSavedHdMaps();
-    list.unshift({ id: "hd_" + Date.now(), title, img: dataUrl });
+    list.unshift({ id: nid, title, img: dataUrl });
     saveSavedHdMaps(list);
     renderSavedHdMaps();
-    openHdLightbox(dataUrl, title);
+    openHdLightbox(dataUrl, title, nid);
     if (msg) msg.textContent = "✅ 앱 안에 저장 완료! 아래 [앱에 저장한 그림지도]에서 언제든 크게 볼 수 있어.";
     playMeow();
-    const wrap = document.getElementById("savedHdMapsWrap");
-    if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (e) {
     if (msg) msg.textContent = "저장 공간이 가득 찼어! 아래 저장한 그림지도 중 하나를 지우고 다시 눌러 줘.";
   }
