@@ -3933,8 +3933,8 @@ function koYa(word) {
   return ((c - 0xAC00) % 28 !== 0) ? "이야" : "야";
 }
 const PRESET_WATERCOLOR_MAPS = {
-  "시모노세키": "./assets/shimonoseki-watercolor-map.jpg",
-  "제주": "./map-jeju.png",
+  "시모노세키": "./assets/shimonoseki-bg.jpg",
+  "제주": "./assets/jeju-bg.jpg",
   "오사카": "./map-osaka.png",
   "신주쿠": "./map-shinjuku.png",
   "도쿄": "./map-shinjuku.png",
@@ -3972,6 +3972,12 @@ const FAST_GATEWAY_COORDS = {
 // Clean, text-free storybook watercolor base illustrations (assets/*-bg.jpg).
 // The user's real registered pins, winding route and day tabs are drawn dynamically on top!
 const CITY_WATERCOLOR_BG = {
+  "시모노세키": "./assets/shimonoseki-bg.jpg",
+  "Shimonoseki": "./assets/shimonoseki-bg.jpg",
+  "shimonoseki": "./assets/shimonoseki-bg.jpg",
+  "제주": "./assets/jeju-bg.jpg",
+  "Jeju": "./assets/jeju-bg.jpg",
+  "jeju": "./assets/jeju-bg.jpg",
   "부산": "./assets/busan-bg.jpg",
   "후쿠오카": "./assets/fukuoka-bg.jpg",
   "오사카": "./assets/osaka-bg.jpg",
@@ -5041,11 +5047,21 @@ async function openFinishedMapForCurrentRoute() {
   const brief = loadTripBrief();
   const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
   const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
-  const pair = await renderFinishedPair(city, routePlaces, brief, activeDayFilter);
+  let pair;
+  try {
+    pair = await renderFinishedPair(city, routePlaces, brief, activeDayFilter);
+  } catch (err) {
+    if (msg) msg.textContent = "완성 지도 그리기 오류: " + (err && err.message ? err.message : String(err));
+    return false;
+  }
   const baseTitle = title + (pair.bgImg ? " · 수채화 완성본" : "");
   const nid = "hd_" + Date.now();
-  upsertSavedHdMap({ id: nid, title: baseTitle, img: pair.pictureUrl, realImg: pair.realUrl, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: routePlaces.length });
-  renderSavedHdMaps();
+  try {
+    upsertSavedHdMap({ id: nid, title: baseTitle, img: pair.pictureUrl, realImg: pair.realUrl, cityId: city.id, cityLabel: city.label, createdAt: Date.now(), placeCount: routePlaces.length });
+    renderSavedHdMaps();
+  } catch (err) {
+    if (msg) msg.textContent = "저장 공간이 부족해도 지도는 바로 열어 줄게!";
+  }
   openHdLightbox(pair.pictureUrl, baseTitle, nid,
     { cityId: city.id, baseTitle, day: activeDayFilter }, pair.realUrl);
   playMeow();
@@ -5420,13 +5436,27 @@ function renderSavedHdMaps() {
       e.stopPropagation();
       const found = loadSavedHdMaps().find(x => x.id === btn.dataset.editHdmap);
       if (!found) return;
-      if (found.cityId && (userCities[found.cityId] || BUILTIN_CITIES[found.cityId])) {
-        currentCityId = found.cityId;
-        activeDayFilter = 1;
-        selectedId = null;
-        focusSingleId = null;
-        syncCityState();
+      const allMapCities = Object.assign({}, BUILTIN_CITIES, userCities);
+      let targetId = (found.cityId && allMapCities[found.cityId]) ? found.cityId : null;
+      if (!targetId) {
+        const wantName = String(savedMapRegionName(found) || found.cityLabel || "").replace(/\s+/g, "").toLowerCase();
+        if (wantName) {
+          targetId = Object.keys(allMapCities).find(k => {
+            const c = allMapCities[k];
+            const lbl = String((c && c.label) || k).replace(/\s+/g, "").toLowerCase();
+            return lbl === wantName || lbl.includes(wantName) || wantName.includes(lbl);
+          }) || null;
+        }
       }
+      if (!targetId) {
+        alert("이 카드('" + savedMapRegionName(found) + "')의 원래 도시 정보가 지워졌어. 1. 시작에서 다시 만들어 줘!");
+        return;
+      }
+      currentCityId = targetId;
+      activeDayFilter = 1;
+      selectedId = null;
+      focusSingleId = null;
+      syncCityState();
       setPage("map");
       renderAll();
     });
