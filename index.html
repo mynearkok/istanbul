@@ -2236,7 +2236,7 @@ function renderCityBar() {
   if (!keys.length && city.mode !== "osm") {
     html = '<span style="font-size:12.5px;color:#b8aa98;padding:6px 4px;">아직 만든 지도가 없어! 위 <b>+ 내 여행 지도 만들기</b>나 <b>1. 시작</b>에서 도시를 추가해 봐.</span>';
   } else {
-    html += '<span style="font-size:13px;font-weight:900;color:#fff4ea;padding:6px 4px 6px 2px;white-space:nowrap;">' + escapeHtml(city.label) + '</span>';
+    html += '<span style="font-size:13px;font-weight:900;color:#5a4335;padding:6px 6px 6px 2px;white-space:nowrap;">' + escapeHtml(city.label) + '</span>';
     for (let d = 1; d <= maxD; d++) {
       const cnt = routeIds.filter(id => getPlaceDay(city.id, id, dm) === d).length;
       const isAct = activeDayFilter === d;
@@ -2246,7 +2246,7 @@ function renderCityBar() {
     }
     html += '<button type="button" class="city-tab' + (activeDayFilter === 0 ? " active" : "") + '" data-top-day="0" style="white-space:nowrap;">전체</button>';
     if (keys.length > 1) {
-      html += '<select id="quickCitySelect" aria-label="도시 바꾸기" style="margin-left:auto;max-width:128px;font-size:12px;font-weight:800;padding:5px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(255,244,234,.14);color:#fff4ea;cursor:pointer;">'
+      html += '<select id="quickCitySelect" aria-label="도시 바꾸기" style="margin-left:auto;max-width:128px;font-size:12px;font-weight:800;padding:5px 8px;border-radius:999px;border:1px solid #d9b89c;background:#fffaf4;color:#5a4335;cursor:pointer;">'
         + keys.map(k => '<option value="' + escapeHtml(k) + '"' + (k === currentCityId ? ' selected' : '') + ' style="color:#3d2f24;background:#fff;">' + escapeHtml((all[k] || userCities[k]).label) + '</option>').join("")
         + '</select>';
     }
