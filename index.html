@@ -6413,11 +6413,19 @@ function loadTripBrief() {
 function saveTripBrief(b) {
   try { localStorage.setItem(BRIEF_STORE, JSON.stringify(b)); } catch (e) {}
 }
+function tripBriefMatchesCity(b, city) {
+  if (!b || !b.dest || !city) return false;
+  const d = String(b.dest).trim().replace(/도$/, "");
+  const l = String(city.label || "").replace(/\(손그림\)/g, "").trim();
+  if (!d || !l) return false;
+  return l.includes(d) || d.includes(l);
+}
 function renderTripBriefBar() {
   const b = loadTripBrief();
   const bar = document.getElementById("tripBriefBar");
   const txt = document.getElementById("tripBriefText");
-  if (!b || !b.dest) { bar.classList.remove("open"); return; }
+  // v2: 다른 도시 지도 위에 이전 여행 조건이 뜨지 않도록 — 지금 도시와 맞을 때만 보인다.
+  if (!b || !b.dest || !tripBriefMatchesCity(b, getCity())) { bar.classList.remove("open"); return; }
   const parts = [transportEmoji(b.transport) + " " + b.dest];
   if (b.transport) parts.push(b.transport);
   if (b.startPoint) parts.push("하차:" + b.startPoint);
@@ -7097,6 +7105,7 @@ renderAll = function (keepMapView) {
     nc.style.display = savedCnt > 0 ? "inline-block" : "none";
   }
   saveLastUi(document.body.dataset.page);
+  if (typeof renderTripBriefBar === "function") renderTripBriefBar();
   if (typeof window.__mynearkokRefreshHeroContinue === "function") window.__mynearkokRefreshHeroContinue();
 };
 if (location.hash && location.hash.includes("r=")) {
