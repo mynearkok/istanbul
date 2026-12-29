@@ -3,7 +3,7 @@
  * fall back to the cached copy only when offline.
  * Same-origin GET only — external API calls (Places, Overpass, translate…)
  * are never cached. */
-const CACHE = "mynearkok-sw-v4";
+const CACHE = "mynearkok-sw-v5";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

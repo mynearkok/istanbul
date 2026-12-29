@@ -5602,9 +5602,11 @@ function renderSavedHdMaps() {
       matchedIds.forEach(cid => {
         saveRoute(cid, []);
         saveDayMap(cid, {});
+        saveCustomPlaces(cid, []);
         try { localStorage.removeItem(userDescKey(cid)); } catch (err) {}
         if (currentCityId === cid) {
           routeIds = [];
+          customPlaces = [];
           activeDayFilter = 1;
           selectedId = null;
           focusSingleId = null;
@@ -5614,7 +5616,9 @@ function renderSavedHdMaps() {
       if (matchedIds.size === 0 && currentCityId) {
         saveRoute(currentCityId, []);
         saveDayMap(currentCityId, {});
+        saveCustomPlaces(currentCityId, []);
         routeIds = [];
+        customPlaces = [];
         activeDayFilter = 1;
         selectedId = null;
         focusSingleId = null;
