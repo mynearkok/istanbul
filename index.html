@@ -1290,9 +1290,13 @@ function trCityText(v) {
   const r = tr(s);
   if (r !== s) return r;
   let m = s.match(/^마니콕 (.+) 지도$/);
-  if (m) return trf("마니콕 {d} 지도", { d: m[1] });
+  if (m) return trf("마니콕 {d} 지도", { d: tr(m[1]) });
   m = s.match(/^실제 지도\(OpenStreetMap\) · 내가 만든 (.+) 여행 지도$/);
-  if (m) return trf("실제 지도(OpenStreetMap) · 내가 만든 {d} 여행 지도", { d: m[1] });
+  if (m) return trf("실제 지도(OpenStreetMap) · 내가 만든 {d} 여행 지도", { d: tr(m[1]) });
+  if (USER_LANG !== "ko" && s.indexOf(" · ") > 0) {
+    const parts = s.split(" · ").map(p => p.indexOf("하차:") === 0 ? (tr("하차:") + p.slice(3).replace(/^\s+/, "")) : trBriefDays(p));
+    return parts.join(" · ");
+  }
   return s;
 }
 function localeForLang() {
@@ -3934,7 +3938,7 @@ function renderDetail() {
 
   box.innerHTML = '<img id="detailPhoto" class="detail-photo" data-pid="' + escapeHtml(p.id) + '" alt="' + escapeHtml(p.name) + ' ' + escapeHtml(tr("대표사진")) + '" style="display:none;">'
     + '<span class="detail-id" style="background:' + CAT_COLOR[p.cat] + '">'
-    + escapeHtml(p.label) + ' · ' + (MUST_IDS.has(p.id) ? tr("강력추천") : tr(CAT_LABEL[p.cat])) + '</span>'
+    + escapeHtml(tr(p.label)) + ' · ' + (MUST_IDS.has(p.id) ? tr("강력추천") : tr(CAT_LABEL[p.cat])) + '</span>'
     + '<h3 class="detail-title">' + escapeHtml(p.name) + '</h3>'
     + '<div class="detail-area">' + escapeHtml(tr(p.area)) + (inRoute ? trf(" · {d}번째 추천", { d: rIdx + 1 }) : "") + '</div>'
     + '<div id="detailMeta" class="detail-area" data-pid="' + escapeHtml(p.id) + '" style="display:none;color:#c26a2b;font-weight:700;margin-top:4px;"></div>'
