@@ -7,13 +7,13 @@
 <meta name="theme-color" content="#d96b4d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="MyNear콕">
+<meta name="apple-mobile-web-app-title" content="마니콕">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.json">
 <link rel="apple-touch-icon" href="./assets/icon-192.png">
-<title>MyNear콕 — 내 여행 지도</title>
-<meta name="description" content="이스탄불·서울·제주·오사카·신주쿠 손그림 지도와 전 세계 실제 지도(OpenStreetMap)에서 나만의 여행 경로를 만들고 공유하는 MyNear콕">
-<meta property="og:title" content="MyNear콕 — 내 여행 지도">
+<title>마니콕 (MyNearKok) — 내 여행 지도</title>
+<meta name="description" content="이스탄불·서울·제주·오사카·신주쿠 손그림 지도와 전 세계 실제 지도(OpenStreetMap)에서 나만의 여행 경로를 만들고 공유하는 마니콕">
+<meta property="og:title" content="마니콕 (MyNearKok) — 내 여행 지도">
 <meta property="og:description" content="귀여운 손그림 지도(이스탄불·서울·제주·오사카·신주쿠) + 나머지 도시는 실제 지도 자동 지원!">
 <meta property="og:image" content="https://mynearkok.github.io/istanbul/map-jeju.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 96C50 96 12 58 12 34a38 38 0 1 1 76 0C88 58 50 96 50 96z' fill='%23d96b4d'/%3E%3Ccircle cx='50' cy='35' r='16' fill='%23fffdf9'/%3E%3C/svg%3E">
@@ -834,7 +834,7 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <h1 id="pageTitle">MyNear콕</h1>
+      <h1 id="pageTitle">마니콕</h1>
       <p id="pageSub">장소 이름만 적으면 실제 지도에 핀이 자동으로 콕! 찍혀요</p>
     </div>
     <span class="badge-pill" id="routeCountBadge">내 여행 · 0곳</span>
@@ -1112,7 +1112,7 @@ const KNOWN_COORDS = {
 const BUILTIN_CITIES = {
   daebudo_art: {
     id: "daebudo_art", mode: "illust", label: "대부도(손그림)", img: "map-daebudo.png", center: [37.235, 126.592], zoom: 12,
-    title: "MyNear콕 대부도 관광안내도",
+    title: "마니콕 대부도 관광안내도",
     sub: "안산시 공식 관광안내도 참고 · 대부도 대표 명소",
     querySuffix: "대부도 안산",
     defaultRoute: ["da1", "da2", "da3", "da4"],
@@ -1136,7 +1136,7 @@ const BUILTIN_CITIES = {
   },
   myroute: {
     id: "myroute", mode: "osm", label: "대부도·자동검색",
-    title: "MyNear콕",
+    title: "마니콕",
     sub: "기본 추천(숙소·맛집·명소) + 장소 이름 치면 자동 핀 콕!",
     center: [37.235, 126.592], zoom: 12, querySuffix: "",
     defaultRoute: ["d1", "d2", "d3", "d4"],
@@ -1173,7 +1173,7 @@ const BUILTIN_CITIES = {
   },
   istanbul: {
     id: "istanbul", mode: "illust", label: "이스탄불", center: [41.0151, 28.9795], zoom: 11,
-    title: "MyNear콕 이스탄불 지도",
+    title: "마니콕 이스탄불 지도",
     sub: "실제 지도 · 이스탄불 대표 12곳",
     img: "map.png", querySuffix: "Istanbul",
     defaultRoute: ["i1", "i2", "i4", "i8"],
@@ -1199,7 +1199,7 @@ const BUILTIN_CITIES = {
   },
   seoul: {
     id: "seoul", mode: "illust", label: "서울", center: [37.5665, 126.9780], zoom: 11,
-    title: "MyNear콕 서울 지도",
+    title: "마니콕 서울 지도",
     sub: "실제 지도 · 서울 대표 13곳",
     img: "map-seoul.png", querySuffix: "Seoul",
     defaultRoute: ["s1", "s2", "s4", "s6"],
@@ -1226,7 +1226,7 @@ const BUILTIN_CITIES = {
   },
   jeju: {
     id: "jeju", mode: "illust", label: "제주", center: [33.38, 126.55], zoom: 10,
-    title: "MyNear콕 제주 지도",
+    title: "마니콕 제주 지도",
     sub: "실제 지도 · 제주 대표 9곳",
     img: "map-jeju.png", querySuffix: "Jeju Island",
     defaultRoute: ["j1", "j2", "j4", "j5"],
@@ -1249,7 +1249,7 @@ const BUILTIN_CITIES = {
   },
   osaka: {
     id: "osaka", mode: "illust", label: "오사카", center: [34.6937, 135.5023], zoom: 12,
-    title: "MyNear콕 오사카 지도",
+    title: "마니콕 오사카 지도",
     sub: "실제 지도 · 오사카 대표 8곳",
     img: "map-osaka.png", querySuffix: "Osaka",
     defaultRoute: ["o1", "o2", "o3", "o4"],
@@ -1271,7 +1271,7 @@ const BUILTIN_CITIES = {
   },
   shinjuku: {
     id: "shinjuku", mode: "illust", label: "신주쿠", center: [35.6938, 139.7034], zoom: 14,
-    title: "MyNear콕 신주쿠 지도",
+    title: "마니콕 신주쿠 지도",
     sub: "실제 지도 · 신주쿠 대표 7곳",
     img: "map-shinjuku.png", querySuffix: "Shinjuku Tokyo",
     defaultRoute: ["n1", "n2", "n3", "n4"],
@@ -5174,7 +5174,7 @@ async function openFinishedMapForCurrentRoute() {
       + "\n기간·동행: " + [brief.days, brief.who].filter(Boolean).join(" · ")
       + (brief.vibes && brief.vibes.length ? ("\n취향: " + brief.vibes.join(", ")) : ""))
     : "";
-  const reqText = "[MyNear콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
+  const reqText = "[마니콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
     msg.textContent = "경로를 저장하고 완성 지도를 띄웠어! (요청 문구도 복사 완료)";
@@ -5698,7 +5698,7 @@ document.getElementById("creatorForm").addEventListener("submit", async (e) => {
   const id = "u_" + Date.now();
   userCities[id] = {
     id, mode: "osm", label: name,
-    title: "MyNear콕 " + name + " 지도",
+    title: "마니콕 " + name + " 지도",
     sub: "실제 지도(OpenStreetMap) · 내가 만든 " + name + " 여행 지도",
     center: [hit.lat, hit.lng], zoom: hit.zoom, querySuffix: name,
     defaultRoute: [], presets: [], places: []
@@ -6477,7 +6477,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
       targetId = "u_" + Date.now();
       userCities[targetId] = {
         id: targetId, mode: "osm", label: dest,
-        title: "MyNear콕 " + dest + " 지도",
+        title: "마니콕 " + dest + " 지도",
         sub: [transport, startPoint ? ("하차: " + startPoint) : "", brief.days, brief.who].filter(Boolean).join(" · "),
         center: [hit.lat, hit.lng], zoom: startHit ? 13 : hit.zoom, querySuffix: dest,
         defaultRoute: [], presets: [], places: []
