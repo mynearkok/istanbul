@@ -3686,7 +3686,7 @@ function findGatewayExitGuide(name) {
     if (n.includes(k)) return GATEWAY_EXIT_GUIDE[k];
   }
   if (/(공항|항|터미널|역|Airport|Port|Station)/i.test(n)) {
-    return "도착 로비 출구 표지판(Exit / 出口 / Çıkış) 따라 대중교통(버스·전철) 또는 택시 승강장으로 이동해! 아래 [구글 리뷰·지도]에서 실시간 노선을 바로 볼 수 있어.";
+    return "도착 로비 출구 표지판(Exit / 出口 / Çıkış) 따라 대중교통(버스·전철) 또는 택시 승강장으로 이동해! 아래 [구글 리뷰·영업시간]에서 실시간 노선을 바로 볼 수 있어.";
   }
   return "";
 }
@@ -6993,11 +6993,11 @@ function applyHeaderForPage(page) {
       go(idx + 1);
     }, 3800);
   }
-  dots.forEach((d, i) => d.addEventListener("click", function () { go(i); startAuto(); }));
+  dots.forEach((d, i) => d.addEventListener("click", function () { go(i); stopAuto(); }));
   const prev = document.getElementById("heroPrev");
   const next = document.getElementById("heroNext");
-  if (prev) prev.addEventListener("click", function () { go(idx - 1); startAuto(); });
-  if (next) next.addEventListener("click", function () { go(idx + 1); startAuto(); });
+  if (prev) prev.addEventListener("click", function () { go(idx - 1); stopAuto(); });
+  if (next) next.addEventListener("click", function () { go(idx + 1); stopAuto(); });
   const showcase = document.getElementById("heroShowcase");
   if (showcase) {
     let sx = 0, sy = 0;
@@ -7007,7 +7007,7 @@ function applyHeaderForPage(page) {
     showcase.addEventListener("touchend", function (e) {
       if (!e.changedTouches || !e.changedTouches.length) return;
       const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) { go(idx + (dx < 0 ? 1 : -1)); startAuto(); }
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) { go(idx + (dx < 0 ? 1 : -1)); stopAuto(); }
     }, { passive: true });
   }
   function hasSavedRouteWork() {
