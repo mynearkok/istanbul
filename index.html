@@ -821,7 +821,7 @@
   }
   .hero-track { display: flex; transition: transform .42s cubic-bezier(.22,1,.36,1); will-change: transform; }
   .hero-slide { flex: 0 0 100%; position: relative; margin: 0; }
-  .hero-slide img { display: block; width: 100%; aspect-ratio: 1600 / 1060; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+  .hero-slide img { display: block; width: 100%; height: auto; aspect-ratio: 1600 / 1060; object-fit: cover; user-select: none; -webkit-user-drag: none; }
   .hero-slide .hero-tag {
     position: absolute; left: 10px; top: 10px; padding: 5px 11px; border-radius: 999px;
     background: rgba(255,253,249,0.95); border: 1.5px solid #d96b4d; color: #a94f35;
@@ -1449,6 +1449,7 @@ let nearbyCenter = null; // {lat,lng} the last nearby load was centred on
 // Nearby loads NEVER refit the map (2026-12-28): pins are added on
 // whatever centre/zoom the user is already looking at, first load too.
 let courseFitSuppressedRouteKey = null; // pin tap / add / toggle: never reset the user's map view
+let pendingMapFitAfterShow = false; // v2: course fit was skipped while the map was hidden
 // Hard view lock around a nearby load: snapshot centre/zoom/size at the
 // start and restore them after rendering, so no async path (road-route
 // callback, filter reset, invalidateSize, list growth) can shrink or
@@ -3247,6 +3248,10 @@ function renderOsmMap(skipFit) {
       // not shrink the view the user is looking at.
       if (courseFitSuppressedRouteKey === routeIds.join(",")) return;
       if (nearbyViewLocked()) return; // nearby load in progress/just done
+      // v2: 지도가 숨셔져 있는 동안(1. 시작 화면) 계산한 맞춤은 크기가 0이라
+      // 엉뚱한 위치로 간다 → 2. 경로 화면이 보일 때 한 번 제대로 맞춘다.
+      const sz = leafletMap.getSize();
+      if (!sz || !sz.x || !sz.y) { pendingMapFitAfterShow = true; return; }
       lastProgrammaticFitAt = Date.now();
       const b = L.latLngBounds(points);
       pts.forEach(pt => b.extend(pt));
@@ -7071,7 +7076,9 @@ function setPage(page) {
       if (leafletMap) leafletMap.invalidateSize({ pan: false, animate: false });
       // Returning to the map tab keeps the user's centre/zoom; a
       // nearby load must never trigger an automatic fit/shrink.
-      if (effectiveMapMode() === "osm") renderOsmMap(userAdjustedMap || autoPlaces.length > 0);
+      const needFit = pendingMapFitAfterShow;
+      pendingMapFitAfterShow = false;
+      if (effectiveMapMode() === "osm") renderOsmMap(needFit ? false : (userAdjustedMap || autoPlaces.length > 0));
       else renderIllustMap();
       renderPinCallout();
     }, 90);
