@@ -1070,9 +1070,14 @@
     </div>
     <div id="hdLbEmptyNotice" style="display:none;max-width:420px;margin:8px 0;padding:36px 26px;border-radius:18px;background:rgba(255,250,244,.95);border:2px dashed #e6cfa8;color:#5a4335;font-size:15px;font-weight:800;text-align:center;line-height:1.7;">🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.</div>
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
-    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;">
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;align-items:center;">
+      <button type="button" id="hdLbZoomOut" aria-label="축소" style="padding:8px 13px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">−</button>
+      <button type="button" id="hdLbZoomReset" aria-label="원래 크기" style="padding:8px 12px;border-radius:999px;border:1.5px solid rgba(247,230,207,.5);background:rgba(255,250,244,.1);color:#fff6ed;font-size:12px;font-weight:800;cursor:pointer;min-width:54px;">100%</button>
+      <button type="button" id="hdLbZoomIn" aria-label="확대" style="padding:8px 13px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">+</button>
+      <button type="button" id="hdLbShareBtn" style="padding:10px 18px;border-radius:999px;border:0;background:#d96b4d;color:#fff;font-size:13px;font-weight:800;cursor:pointer;">🔗 링크 공유하기</button>
       <button type="button" id="hdLbGoMapBtn" style="padding:10px 18px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.18);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;">🗺️ 지도에서 보기</button>
     </div>
+    <div id="hdLbShareMsg" style="margin-top:6px;min-height:18px;color:#ffe6cf;font-size:12px;font-weight:700;text-align:center;" role="status"></div>
   </div>
   <nav class="bottom-nav" id="bottomNav" aria-label="화면 이동">
     <button type="button" class="bnav-btn active" data-nav="start">
@@ -5417,22 +5422,188 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   const cb = document.getElementById("hdLightboxClose");
   const redrawBtn = document.getElementById("hdLbRedrawBtn");
   const goMapBtn = document.getElementById("hdLbGoMapBtn");
-  const closeHdLightbox = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } lb.style.display = "none"; };
+  const shareBtn = document.getElementById("hdLbShareBtn");
+  const shareMsg = document.getElementById("hdLbShareMsg");
+  const zoomInBtn = document.getElementById("hdLbZoomIn");
+  const zoomOutBtn = document.getElementById("hdLbZoomOut");
+  const zoomResetBtn = document.getElementById("hdLbZoomReset");
+  const lbViewport = document.getElementById("hdLbViewport");
+  const picImg = document.getElementById("hdLightboxImg");
+  const realPicImg = document.getElementById("hdLightboxRealImg");
+
+  // --- Zoom & Pan state for the active picture map ---
+  let zScale = 1, zTx = 0, zTy = 0;
+  let lastTapAt = 0;
+  let pinchStartDist = 0, pinchStartScale = 1;
+  let dragActive = false, dragX = 0, dragY = 0, dragTx = 0, dragTy = 0;
+  const activeLbImg = () => (hdLbPage === 1 && realPicImg ? realPicImg : picImg);
+  const clampPan = (img) => {
+    if (!img || zScale <= 1) { zTx = 0; zTy = 0; return; }
+    const rect = img.getBoundingClientRect();
+    const maxX = Math.max(0, (rect.width * (zScale - 1)) / 2 / zScale);
+    const maxY = Math.max(0, (rect.height * (zScale - 1)) / 2 / zScale);
+    zTx = Math.max(-maxX, Math.min(maxX, zTx));
+    zTy = Math.max(-maxY, Math.min(maxY, zTy));
+  };
+  const applyZoom = () => {
+    [picImg, realPicImg].forEach(el => {
+      if (!el) return;
+      if (el === activeLbImg() && zScale > 1) {
+        el.style.transformOrigin = "center center";
+        el.style.transform = "scale(" + zScale.toFixed(2) + ") translate(" + zTx.toFixed(1) + "px," + zTy.toFixed(1) + "px)";
+        el.style.cursor = "grab";
+        el.style.touchAction = "none";
+      } else {
+        el.style.transform = "";
+        el.style.cursor = "zoom-in";
+        el.style.touchAction = "pinch-zoom";
+      }
+    });
+    if (zoomResetBtn) zoomResetBtn.textContent = Math.round(zScale * 100) + "%";
+  };
+  const resetZoom = () => { zScale = 1; zTx = 0; zTy = 0; applyZoom(); };
+  const setZoom = (next) => {
+    zScale = Math.max(1, Math.min(4, next));
+    if (zScale <= 1) { zTx = 0; zTy = 0; }
+    else clampPan(activeLbImg());
+    applyZoom();
+  };
+  if (zoomInBtn) zoomInBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zScale + 0.5); });
+  if (zoomOutBtn) zoomOutBtn.addEventListener("click", (e) => { e.stopPropagation(); setZoom(zScale - 0.5); });
+  if (zoomResetBtn) zoomResetBtn.addEventListener("click", (e) => { e.stopPropagation(); resetZoom(); });
+
+  const wireZoomGestures = (img) => {
+    if (!img) return;
+    img.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      setZoom(zScale > 1.2 ? 1 : 2);
+    });
+    img.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 2) {
+        e.stopPropagation();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchStartDist = Math.hypot(dx, dy);
+        pinchStartScale = zScale;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - lastTapAt < 280) {
+          e.preventDefault();
+          e.stopPropagation();
+          setZoom(zScale > 1.2 ? 1 : 2);
+          lastTapAt = 0;
+          return;
+        }
+        lastTapAt = now;
+        if (zScale > 1) {
+          e.stopPropagation();
+          dragActive = true;
+          dragX = e.touches[0].clientX;
+          dragY = e.touches[0].clientY;
+          dragTx = zTx;
+          dragTy = zTy;
+        }
+      }
+    }, { passive: false });
+    img.addEventListener("touchmove", (e) => {
+      if (e.touches.length === 2 && pinchStartDist > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        setZoom(pinchStartScale * (dist / pinchStartDist));
+      } else if (e.touches.length === 1 && dragActive && zScale > 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        zTx = dragTx + (e.touches[0].clientX - dragX) / zScale;
+        zTy = dragTy + (e.touches[0].clientY - dragY) / zScale;
+        clampPan(img);
+        applyZoom();
+      }
+    }, { passive: false });
+    img.addEventListener("touchend", () => { dragActive = false; pinchStartDist = 0; });
+    img.addEventListener("mousedown", (e) => {
+      if (zScale <= 1) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragActive = true;
+      dragX = e.clientX; dragY = e.clientY;
+      dragTx = zTx; dragTy = zTy;
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragActive || zScale <= 1) return;
+      zTx = dragTx + (e.clientX - dragX) / zScale;
+      zTy = dragTy + (e.clientY - dragY) / zScale;
+      clampPan(activeLbImg());
+      applyZoom();
+    });
+    window.addEventListener("mouseup", () => { dragActive = false; });
+  };
+  wireZoomGestures(picImg);
+  wireZoomGestures(realPicImg);
+
+  const buildCurrentShareUrl = () => {
+    const city = getCity();
+    const usedCustom = customPlaces.filter(p => routeIds.includes(p.id));
+    const payload = { r: routeIds, c: usedCustom };
+    if (userCities[city.id]) payload.city = city;
+    let url = location.href.split("#")[0];
+    try {
+      const encoded = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(payload)))));
+      url = url + "#city=" + encodeURIComponent(city.id) + "&r=" + encoded;
+    } catch (e) {}
+    return url;
+  };
+  if (shareBtn) {
+    shareBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const url = buildCurrentShareUrl();
+      const titleText = (document.getElementById("hdLightboxTitle") || {}).textContent || "마니콕 여행 지도";
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: titleText, text: titleText + " — 마니콕에서 같이 봐!", url });
+          if (shareMsg) { shareMsg.textContent = "공유했어!"; setTimeout(() => { shareMsg.textContent = ""; }, 2600); }
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        if (shareMsg) { shareMsg.textContent = "링크 복사됐어! 카톡에 붙여 넣어 줘."; setTimeout(() => { shareMsg.textContent = ""; }, 3200); }
+      } catch (err) {
+        if (shareMsg) { shareMsg.textContent = "주소창 링크를 복사해 줘."; setTimeout(() => { shareMsg.textContent = ""; }, 3200); }
+      }
+    });
+  }
+
+  const closeHdLightbox = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } resetZoom(); lb.style.display = "none"; };
   if (cb) {
     cb.addEventListener("click", closeHdLightbox);
     cb.addEventListener("touchend", closeHdLightbox, { passive: false });
   }
   const prevBtn = document.getElementById("hdLbPrevBtn");
   const nextBtn = document.getElementById("hdLbNextBtn");
-  if (prevBtn) prevBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage - 1); });
-  if (nextBtn) nextBtn.addEventListener("click", (e) => { e.stopPropagation(); setHdLbPage(hdLbPage + 1); });
+  if (prevBtn) prevBtn.addEventListener("click", (e) => { e.stopPropagation(); resetZoom(); setHdLbPage(hdLbPage - 1); });
+  if (nextBtn) nextBtn.addEventListener("click", (e) => { e.stopPropagation(); resetZoom(); setHdLbPage(hdLbPage + 1); });
   // Swipe disabled: switch between 그림지도 and 실제지도 using the buttons below.
   if (lb) lb.addEventListener("click", (e) => {
     const t = e.target;
     const isBackdrop = t === lb || t.id === "hdLbViewport" || t.id === "hdLbTrack" || t.tagName === "FIGURE" || t.tagName === "FIGCAPTION";
-    if (isBackdrop) lb.style.display = "none";
+    if (isBackdrop) { resetZoom(); lb.style.display = "none"; }
   });
   if (goMapBtn) goMapBtn.addEventListener("click", () => {
+    resetZoom();
     lb.style.display = "none";
     setPage("map");
   });
