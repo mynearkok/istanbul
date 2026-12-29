@@ -847,10 +847,7 @@
   <section class="trip-start-card" id="tripStartCard">
     <h2>여행, 어디부터 시작할까?</h2>
     <p class="trip-start-sub">한 줄로 편하게 적거나, 아래 버튼으로 콕콕 골라도 돼!</p>
-    <div class="ts-continue-row">
-      <button type="button" class="ts-continue-btn" id="tsContinueBtn">만들던 지도 이어가기</button>
-      <button type="button" class="ts-finish-btn" id="tsFinishBtn">완성</button>
-    </div>
+    <button type="button" class="ts-go-btn" id="tsGoBtn" style="margin:0 0 10px;">내 여행 지도 콕! 시작하기</button>
     <div style="display:flex;gap:6px;margin-bottom:10px;">
       <input type="text" id="tsQuickInput" class="ts-input" style="flex:1;" placeholder="예: 시모노세키 배타고 가서 2박3일을 하려해" maxlength="80" autocomplete="off">
       <button type="button" id="tsQuickBtn" style="flex-shrink:0;padding:0 13px;border:0;border-radius:13px;background:#3d2c24;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">자동 채우기</button>
@@ -899,7 +896,10 @@
       <button type="button" class="ts-chip" data-who="가족·친구">가족·친구</button>
     </div>
 
-    <button type="button" class="ts-go-btn" id="tsGoBtn">내 여행 지도 콕! 시작하기</button>
+    <div class="ts-continue-row" style="margin:10px 0 0;">
+      <button type="button" class="ts-continue-btn" id="tsContinueBtn">만들던 지도 이어가기</button>
+      <button type="button" class="ts-finish-btn" id="tsFinishBtn">완성</button>
+    </div>
     <p class="ts-msg" id="tsMsg" aria-live="polite"></p>
   </section>
 
