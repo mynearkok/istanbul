@@ -147,13 +147,13 @@
     min-width: 0; max-width: 100%; overflow: hidden; box-sizing: border-box;
   }
   .map-wrap {
-    /* Fixed height: a nearby load (long list below) must never shrink
-       the map area itself (2026-12-28 "주변 불러오기 지도 작아져"). */
-    position: relative; width: 100%; height: 390px; min-height: 390px; max-height: 390px; flex: none;
+    /* v2: 지도를 화면 주인공으로 — 모바일 화면 높이의 60~70%
+       (a nearby load must never shrink the map area itself). */
+    position: relative; width: 100%; height: 60vh; min-height: 58vh; max-height: 72vh; flex: none;
     border-radius: 13px; overflow: hidden; border: 1px solid var(--line);
     background: #efe6d6;
   }
-  @media (min-width: 780px) { .map-wrap { height: 470px; min-height: 470px; max-height: 470px; } }
+  @media (min-width: 780px) { .map-wrap { height: 66vh; min-height: 540px; max-height: 780px; } }
   .map-wrap.picking { outline: 3px solid var(--purple); outline-offset: 2px; cursor: crosshair; }
   .pick-banner {
     display: none; position: absolute; left: 50%; top: 10px;
@@ -255,11 +255,9 @@
   }
 
   /* Real OpenStreetMap stage */
-  #osmStage { display: none; width: 100%; height: 390px; min-height: 390px; max-height: 390px; flex: none; }
-  @media (min-width: 780px) { #osmStage { height: 470px; min-height: 470px; max-height: 470px; } }
-  /* Fixed list height: loading nearby places grows the list content,
-     not the page layout around the map. The list scrolls itself. */
-  #dirGrid { height: 460px; max-height: 460px; overflow-y: auto; overscroll-behavior: contain; }
+  #osmStage { display: none; width: 100%; height: 100%; min-height: 0; flex: none; }
+  /* v2: 6곳만 보여 주고 [장소 더 보기]로 펼침 — 펼친 목록은 그 안에서 스크롤 */
+  #dirGrid { max-height: 68vh; overflow-y: auto; overscroll-behavior: contain; }
   #realMap { width: 100%; height: 100%; z-index: 1; }
   #realMap .leaflet-tile-pane { filter: sepia(0.12) saturate(0.95) brightness(1.02); }
   .kok-pin {
@@ -655,7 +653,12 @@
   body[data-page="start"] .main-grid,
   body[data-page="start"] #detailBox,
   body[data-page="start"] .money-card { display: none !important; }
-  body[data-page="start"] #tripStartCard { display: block !important; }
+  /* v2: 첫 화면은 히어로 쇼케이스 → [내 여행 지도 만들기]를 눌러야
+     3가지 질문(#tripStartCard)이 보인다. */
+  body[data-page="start"] #tripStartCard { display: none; }
+  body[data-page="start"].ts-step-open #tripStartCard { display: block !important; }
+  body[data-page="start"].ts-step-open #startHero { display: none !important; }
+  body:not([data-page="start"]) #startHero { display: none !important; }
 
   /* 2nd page (map screen, labelled "2. 경로") owns all route work:
      day tabs, route list, Google Maps, share link, save/finish.
@@ -676,6 +679,7 @@
   body[data-page="map"] #routeTray,
   body[data-page="map"] .cost-note,
   body[data-page="map"] .money-card { display: none !important; }
+  body[data-page="map"] #reloadNearbyBtn { display: none !important; }
 
   /* 3rd page (route screen, labelled "3. 지도") shows ONLY the
      made-map name list. Every route-editing section lives on the
@@ -798,6 +802,99 @@
     .splash-inner { animation: none; }
     #appSplash { transition: none; }
   }
+
+  /* ===== v2: 첫 화면 히어로 쇼케이스 ===== */
+  .start-hero {
+    margin: 6px 0 14px; padding: 16px; border-radius: 22px;
+    background: linear-gradient(165deg, #fffdf9 0%, #fff3e6 55%, #ffe9d6 100%);
+    border: 2px solid #f2cfb5; box-shadow: 0 10px 26px rgba(217, 107, 77, 0.16);
+  }
+  .start-hero h2 {
+    margin: 0 0 4px; font-family: "Jua", "Pretendard", sans-serif;
+    font-size: clamp(24px, 6.2vw, 34px); font-weight: 400; line-height: 1.22;
+    color: #3d2c24; letter-spacing: -0.01em; word-break: keep-all;
+  }
+  .start-hero .hero-sub { margin: 0 0 12px; font-size: clamp(13.5px, 3.6vw, 16px); font-weight: 800; color: #8a5a42; }
+  .hero-showcase {
+    position: relative; border-radius: 16px; overflow: hidden; background: #f6ecdf;
+    border: 1.5px solid #ead2bc; box-shadow: 0 6px 16px rgba(90, 60, 40, 0.14);
+  }
+  .hero-track { display: flex; transition: transform .42s cubic-bezier(.22,1,.36,1); will-change: transform; }
+  .hero-slide { flex: 0 0 100%; position: relative; margin: 0; }
+  .hero-slide img { display: block; width: 100%; aspect-ratio: 1600 / 1060; object-fit: cover; user-select: none; -webkit-user-drag: none; }
+  .hero-slide .hero-tag {
+    position: absolute; left: 10px; top: 10px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(255,253,249,0.95); border: 1.5px solid #d96b4d; color: #a94f35;
+    font-size: 12.5px; font-weight: 900; box-shadow: 0 3px 8px rgba(61,44,36,0.18);
+  }
+  .hero-slide .hero-cap {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 9px; text-align: center;
+    background: linear-gradient(180deg, rgba(30,20,12,0) 0%, rgba(30,20,12,0.62) 100%);
+    color: #fffdf9; font-size: clamp(12.5px, 3.4vw, 14.5px); font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  .hero-showcase .hero-arrow {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px;
+    border-radius: 999px; border: 0; background: rgba(255,253,249,0.92); color: #3d2c24;
+    font-size: 20px; font-weight: 900; line-height: 1; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.22); z-index: 3;
+  }
+  .hero-showcase .hero-arrow.prev { left: 8px; }
+  .hero-showcase .hero-arrow.next { right: 8px; }
+  .hero-dots { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; }
+  .hero-dot {
+    padding: 6px 12px; border-radius: 999px; border: 1.5px solid #e6cdb8; background: #fff;
+    color: #6f6457; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  }
+  .hero-dot.active { background: #3d2c24; border-color: #3d2c24; color: #fffdf9; }
+  .hero-cta {
+    width: 100%; margin-top: 12px; min-height: 56px; padding: 14px 18px; border: 0; border-radius: 16px;
+    background: linear-gradient(135deg, #ef8354 0%, #d96b4d 100%); color: #fff;
+    font-family: "Jua", "Pretendard", sans-serif; font-size: 20px; letter-spacing: 0.2px; cursor: pointer;
+    box-shadow: 0 8px 18px rgba(217, 107, 77, 0.34);
+  }
+  .hero-cta:active { transform: translateY(1px); }
+  .hero-continue {
+    display: none; margin: 10px auto 0; padding: 6px 10px; border: 0; background: transparent;
+    color: #8a5a42; font-family: inherit; font-size: 13px; font-weight: 800;
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  }
+  .hero-continue.show { display: block; }
+
+  /* ===== v2: 3가지 질문 스텝 ===== */
+  .ts-back-btn {
+    display: inline-flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 6px 11px;
+    border-radius: 999px; border: 1.5px solid #e6d3c4; background: #fff; color: #6f6457;
+    font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .trip-start-card h2 { font-size: 23px; }
+  .trip-start-card .ts-label { margin: 14px 0 7px; font-size: 16px; font-weight: 900; color: #3d2c24; }
+  .trip-start-card .ts-label small { margin-left: 5px; font-size: 12px; font-weight: 700; color: #8a7568; }
+  .trip-start-card .ts-input { min-height: 50px; font-size: 16.5px; font-weight: 700; }
+  .trip-start-card .ts-chips { gap: 7px; margin-top: 7px; }
+  .trip-start-card .ts-chip { min-height: 42px; padding: 9px 15px; font-size: 14.5px; font-weight: 800; }
+  .ts-more {
+    margin: 14px 0 0; border: 1.5px solid #ead5c3; border-radius: 14px; background: #fffaf4; padding: 0 12px;
+  }
+  .ts-more summary {
+    padding: 12px 2px; list-style: none; cursor: pointer;
+    font-size: 13.5px; font-weight: 800; color: #7a5a45;
+  }
+  .ts-more summary::-webkit-details-marker { display: none; }
+  .ts-more[open] summary { border-bottom: 1px dashed #e6d3c4; margin-bottom: 4px; }
+  .ts-more .ts-label { font-size: 14px; margin-top: 12px; }
+  .ts-more .ts-chip { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+  .ts-more .ts-input { min-height: 44px; font-size: 14.5px; }
+
+  /* ===== v2: 장소 더 보기 ===== */
+  .dir-more-btn {
+    grid-column: 1 / -1; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px;
+    border: 1.5px dashed #d9b89c; background: #fffaf4; color: #8a3d1f;
+    font-family: inherit; font-size: 13.5px; font-weight: 900; cursor: pointer;
+  }
+  .dir-more-btn:active { background: #fff1e2; }
+  @media (min-width: 780px) {
+    .start-hero, #tripStartCard { max-width: 660px; margin-left: auto; margin-right: auto; }
+  }
 </style>
 </head>
 <body data-page="start">
@@ -838,66 +935,107 @@
   <header>
     <div class="brand">
       <h1 id="pageTitle">마니콕</h1>
-      <p id="pageSub">장소 이름만 적으면 실제 지도에 핀이 자동으로 콕! 찍혀요</p>
+      <p id="pageSub">여행이 처음이어도, 언어 몰라도 척척!</p>
     </div>
     <span class="badge-pill" id="routeCountBadge">내 여행 · 0곳</span>
   </header>
 
-  <section class="trip-start-card" id="tripStartCard">
-    <h2>여행, 어디부터 시작할까?</h2>
-    <p class="trip-start-sub">한 줄로 편하게 적거나, 아래 버튼으로 콕콕 골라도 돼!</p>
-    <button type="button" class="ts-go-btn" id="tsGoBtn" style="margin:0 0 10px;">내 여행 지도 콕! 시작하기</button>
-    <div style="display:flex;gap:6px;margin-bottom:10px;">
-      <input type="text" id="tsQuickInput" class="ts-input" style="flex:1;" placeholder="예: 시모노세키 배타고 가서 2박3일을 하려해" maxlength="80" autocomplete="off">
-      <button type="button" id="tsQuickBtn" style="flex-shrink:0;padding:0 13px;border:0;border-radius:13px;background:#3d2c24;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">자동 채우기</button>
+  <!-- v2 히어로 쇼케이스: 완성 수채화 지도 예시를 먼저 보여 주고 버튼 하나로 시작 -->
+  <section class="start-hero" id="startHero" aria-label="마니콕 시작">
+    <h2>내 여행 지도, 1분 만에 완성!</h2>
+    <p class="hero-sub">여행 처음이어도, 언어 몰라도 OK</p>
+    <div class="hero-showcase" id="heroShowcase">
+      <div class="hero-track" id="heroTrack">
+        <figure class="hero-slide">
+          <img src="./assets/shimonoseki-bg.jpg" alt="시모노세키 수채화 여행 지도 예시" width="1600" height="1060" decoding="async" fetchpriority="high">
+          <span class="hero-tag">시모노세키 · 2박3일</span>
+          <span class="hero-cap">이렇게 생긴 지도가 1분 만에 나와요</span>
+        </figure>
+        <figure class="hero-slide">
+          <img src="./assets/busan-bg.jpg" alt="부산 수채화 여행 지도 예시" width="1600" height="1060" loading="lazy" decoding="async">
+          <span class="hero-tag">부산 · 2박3일</span>
+          <span class="hero-cap">이렇게 생긴 지도가 1분 만에 나와요</span>
+        </figure>
+        <figure class="hero-slide">
+          <img src="./assets/osaka-bg.jpg" alt="오사카 수채화 여행 지도 예시" width="1600" height="1060" loading="lazy" decoding="async">
+          <span class="hero-tag">오사카 · 2박3일</span>
+          <span class="hero-cap">이렇게 생긴 지도가 1분 만에 나와요</span>
+        </figure>
+      </div>
+      <button type="button" class="hero-arrow prev" id="heroPrev" aria-label="이전 예시 지도">‹</button>
+      <button type="button" class="hero-arrow next" id="heroNext" aria-label="다음 예시 지도">›</button>
     </div>
-    <label class="ts-label" for="tsDestInput">1. 어디로 떠나?</label>
-    <input type="text" id="tsDestInput" class="ts-input" placeholder="예: 시모노세키, 대만, 오사카, 부산, 제주" maxlength="25" autocomplete="off">
+    <div class="hero-dots" id="heroDots" role="tablist" aria-label="예시 지도 고르기">
+      <button type="button" class="hero-dot active" data-hero="0">시모노세키</button>
+      <button type="button" class="hero-dot" data-hero="1">부산</button>
+      <button type="button" class="hero-dot" data-hero="2">오사카</button>
+    </div>
+    <button type="button" class="hero-cta" id="heroStartCta">내 여행 지도 만들기</button>
+    <button type="button" class="hero-continue" id="tsContinueBtn">만들던 지도 이어가기</button>
+  </section>
+
+  <section class="trip-start-card" id="tripStartCard">
+    <button type="button" class="ts-back-btn" id="tsBackBtn">← 처음 화면으로</button>
+    <h2>딱 3가지만 알려 줘!</h2>
+    <p class="trip-start-sub">고르면 1분 만에 내 여행 지도가 나와</p>
+
+    <label class="ts-label" for="tsDestInput">1. 어디로 가?<small>도시·나라 이름</small></label>
+    <input type="text" id="tsDestInput" class="ts-input" placeholder="예: 시모노세키, 부산, 오사카" maxlength="25" autocomplete="off">
     <div class="ts-chips" id="tsDestChips">
       <button type="button" class="ts-chip" data-dest="시모노세키">시모노세키</button>
-      <button type="button" class="ts-chip" data-dest="대만">대만</button>
+      <button type="button" class="ts-chip" data-dest="부산">부산</button>
       <button type="button" class="ts-chip" data-dest="오사카">오사카</button>
       <button type="button" class="ts-chip" data-dest="제주">제주</button>
-      <button type="button" class="ts-chip" data-dest="부산">부산</button>
-      <button type="button" class="ts-chip" data-dest="이스탄불">이스탄불</button>
+      <button type="button" class="ts-chip" data-dest="교토">교토</button>
+      <button type="button" class="ts-chip" data-dest="다낭">다낭</button>
     </div>
 
-    <span class="ts-label">2. 무얼 타고 가? · 어디서 내려?</span>
-    <div class="ts-chips" id="tsTransChips">
-      <button type="button" class="ts-chip" data-trans="자차·렌트">🚗 자차·렌트</button>
-      <button type="button" class="ts-chip active" data-trans="대중교통">🚌 대중교통</button>
-      <button type="button" class="ts-chip" data-trans="비행기">✈️ 비행기</button>
-      <button type="button" class="ts-chip" data-trans="배·페리">🚢 배·페리</button>
-      <button type="button" class="ts-chip" data-trans="기차·KTX">🚆 기차·KTX</button>
-    </div>
-    <input type="text" id="tsStartInput" class="ts-input" style="margin-top:8px;" placeholder="하차/출발 지점 (예: 시모노세키항, 타오위안공항, 부산역)" maxlength="35" autocomplete="off">
-    <div class="ts-chips" id="tsGatewayChips" style="display:none;margin-top:6px;"></div>
-
-    <span class="ts-label">3. 뭐 하고 싶어? (여러 개 선택 가능)</span>
-    <div class="ts-chips" id="tsVibeChips">
-      <button type="button" class="ts-chip" data-vibe="맛집·로컬" data-cat="market">🍜 맛집·로컬</button>
-      <button type="button" class="ts-chip" data-vibe="카페" data-cat="market">☕ 카페</button>
-      <button type="button" class="ts-chip" data-vibe="온천·휴양" data-cat="visit">♨️ 온천·휴양</button>
-      <button type="button" class="ts-chip" data-vibe="명소·사진" data-cat="visit">📸 명소·사진</button>
-      <button type="button" class="ts-chip" data-vibe="체험·야경" data-cat="exp">🌃 체험·야경</button>
-      <button type="button" class="ts-chip" data-vibe="숙소·펜션" data-cat="airbnb">🏨 숙소·펜션</button>
-    </div>
-
-    <span class="ts-label">4. 며칠 · 누구랑?</span>
+    <span class="ts-label">2. 며칠?</span>
     <div class="ts-chips" id="tsDaysChips">
       <button type="button" class="ts-chip" data-days="당일치기">당일치기</button>
       <button type="button" class="ts-chip" data-days="1박2일">1박2일</button>
-      <button type="button" class="ts-chip active" data-days="2박3일+">2박3일+</button>
-    </div>
-    <div class="ts-chips" id="tsWhoChips">
-      <button type="button" class="ts-chip" data-who="혼자">혼자</button>
-      <button type="button" class="ts-chip active" data-who="둘이">둘이</button>
-      <button type="button" class="ts-chip" data-who="가족·친구">가족·친구</button>
+      <button type="button" class="ts-chip active" data-days="2박3일">2박3일</button>
+      <button type="button" class="ts-chip" data-days="3박4일+">3박4일+</button>
     </div>
 
-    <div class="ts-continue-row" style="margin:10px 0 0;">
-      <button type="button" class="ts-continue-btn" id="tsContinueBtn" style="width:100%;flex:1;">만들던 지도 이어가기</button>
+    <span class="ts-label">3. 뭐 좋아해?<small>여러 개 골라도 돼</small></span>
+    <div class="ts-chips" id="tsVibeChips">
+      <button type="button" class="ts-chip" data-vibe="맛집·로컬" data-cat="market">🍜 맛집·로컬</button>
+      <button type="button" class="ts-chip" data-vibe="명소·사진" data-cat="visit">📸 명소·사진</button>
+      <button type="button" class="ts-chip" data-vibe="온천·휴양" data-cat="visit">♨️ 온천·휴양</button>
+      <button type="button" class="ts-chip" data-vibe="카페" data-cat="market">☕ 카페</button>
+      <button type="button" class="ts-chip" data-vibe="체험·야경" data-cat="exp">🌃 체험·야경</button>
+      <button type="button" class="ts-chip" data-vibe="숙소" data-cat="airbnb">🏨 숙소</button>
     </div>
+
+    <details class="ts-more" id="tsMoreDetails">
+      <summary>＋ 교통·동행 더 고르기 (선택)</summary>
+      <span class="ts-label">무얼 타고 가? · 어디서 내려?</span>
+      <div class="ts-chips" id="tsTransChips">
+        <button type="button" class="ts-chip" data-trans="자차·렌트">🚗 자차·렌트</button>
+        <button type="button" class="ts-chip active" data-trans="대중교통">🚌 대중교통</button>
+        <button type="button" class="ts-chip" data-trans="비행기">✈️ 비행기</button>
+        <button type="button" class="ts-chip" data-trans="배·페리">🚢 배·페리</button>
+        <button type="button" class="ts-chip" data-trans="기차·KTX">🚆 기차·KTX</button>
+      </div>
+      <input type="text" id="tsStartInput" class="ts-input" style="margin-top:8px;" placeholder="하차/출발 지점 (예: 시모노세키항, 부산역)" maxlength="35" autocomplete="off">
+      <div class="ts-chips" id="tsGatewayChips" style="display:none;margin-top:6px;"></div>
+
+      <span class="ts-label">누구랑 가?</span>
+      <div class="ts-chips" id="tsWhoChips">
+        <button type="button" class="ts-chip" data-who="혼자">혼자</button>
+        <button type="button" class="ts-chip active" data-who="둘이">둘이</button>
+        <button type="button" class="ts-chip" data-who="가족·친구">가족·친구</button>
+      </div>
+
+      <span class="ts-label">한 줄로 편하게 적기</span>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <input type="text" id="tsQuickInput" class="ts-input" style="flex:1;" placeholder="예: 시모노세키 배타고 가서 2박3일을 하려해" maxlength="80" autocomplete="off">
+        <button type="button" id="tsQuickBtn" style="flex-shrink:0;padding:0 13px;border:0;border-radius:13px;background:#3d2c24;color:#fff;font-size:12.5px;font-weight:800;cursor:pointer;">자동 채우기</button>
+      </div>
+    </details>
+
+    <button type="button" class="ts-go-btn" id="tsGoBtn">이대로 지도 만들기 →</button>
     <p class="ts-msg" id="tsMsg" aria-live="polite"></p>
   </section>
 
@@ -972,7 +1110,7 @@
     <aside class="panel">
       <form class="custom-add" id="customAddForm" style="margin:0 0 12px;padding:8px;border-radius:12px;border:1px solid var(--line);background:var(--surface);">
         <div class="custom-row">
-          <input type="text" id="customPlaceInput" class="custom-input" placeholder="장소 이름 입력 (예: 더헤븐CC, 카페명)" maxlength="40" autocomplete="off">
+          <input type="text" id="customPlaceInput" class="custom-input" placeholder="장소 이름 (예: 가라토시장, 광안리 해변, 도톤보리)" maxlength="40" autocomplete="off">
           <button type="submit" class="custom-submit" id="customSubmitBtn">콕! 찍기</button>
         </div>
         <div class="custom-hint">
@@ -997,14 +1135,14 @@
         </div>
       </form>
       <h2>장소 이름만 치면 자동 핀 콕!</h2>
-      <p class="panel-sub">예: <strong>더헤븐CC</strong>, <strong>광장시장</strong>, <strong>도톤보리</strong> — 치자마자 실제 위치에 바로 찍혀!</p>
+      <p class="panel-sub">예: <strong>가라토시장</strong>, <strong>광안리 해변</strong>, <strong>도톤보리</strong> — 치자마자 실제 위치에 바로 찍혀!</p>
 
       <div class="dir-inline" style="margin:0 0 14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
           <h3 style="margin:0;font-size:15.5px;font-weight:800;">장소 목록 (누르면 지도 표시 · + 담기)</h3>
           <button type="button" id="reloadNearbyBtn" style="display:none;padding:5px 11px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">↻ 주변 불러오기</button>
         </div>
-        <div class="dir-grid" id="dirGrid" style="max-height:460px;overflow-y:auto;padding-right:2px;grid-template-columns:1fr;"></div>
+        <div class="dir-grid" id="dirGrid" style="padding-right:2px;grid-template-columns:1fr;"></div>
       </div>
 
       <div class="route-page-head">
@@ -1028,25 +1166,11 @@
         <button type="button" id="hdAddBtn" style="display:none;"></button>
       </div>
       <div id="savedHdMapsWrap" style="display:none;margin-top:12px;padding:12px;border-radius:16px;background:#fffaf4;border:1.5px solid #e6cfa8;"></div>
-      <p class="cost-note">구글 지도(접속 언어 자동) + 손그림 지도 6곳 · 일일 무료 한도 내 0원</p>
     </aside>
   </div>
 
   <section class="detail-box" id="detailBox" aria-live="polite"></section>
 
-  <section class="money-card">
-    <h2>수익화 연결 자리 (판매용 샘플)</h2>
-    <div class="money-items">
-      <div class="money-slot">
-        <strong>마이리얼트립 숙소·투어 제휴 링크 자리</strong>
-        선택한 도시의 호텔 · 체험 예약 링크 자동 연결
-      </div>
-      <div class="money-slot">
-        <strong>클룩 티켓 · 유료 테마 자리</strong>
-        패스트트랙 티켓 연결 · 여행 후 사진 GPS 자동 핀 배치
-      </div>
-    </div>
-  </section>
   <div id="hdLightbox" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(30,22,16,.88);align-items:center;justify-content:flex-start;flex-direction:column;padding:72px 16px 16px;box-sizing:border-box;overflow-y:auto;">
     <button type="button" id="hdLightboxClose" aria-label="닫기" style="position:fixed;top:12px;right:12px;z-index:10003;width:56px;height:56px;min-width:56px;min-height:56px;border-radius:999px;border:2px solid rgba(61,44,36,.25);background:#fffaf4;color:#3d2c24;font-size:28px;line-height:1;font-weight:900;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;">×</button>
     <div id="hdFinishToast" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;font-family:'Jua','Pretendard',sans-serif;font-size:48px;font-weight:900;color:#fffdf9;text-shadow:0 4px 0 #d96b4d,0 10px 28px rgba(0,0,0,.5);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1.4,.36,1);z-index:10001;white-space:nowrap;"></div>
@@ -1142,41 +1266,12 @@ const BUILTIN_CITIES = {
     ]
   },
   myroute: {
-    id: "myroute", mode: "osm", label: "대부도·자동검색",
+    id: "myroute", mode: "osm", label: "내 여행",
     title: "마니콕",
-    sub: "기본 추천(숙소·맛집·명소) + 장소 이름 치면 자동 핀 콕!",
-    center: [37.235, 126.592], zoom: 12, querySuffix: "",
-    defaultRoute: ["d1", "d2", "d3", "d4"],
-    presets: [
-      { key: "core", label: "하루 핵심", ids: ["d1", "d2", "d3", "d4"] },
-      { key: "sunset", label: "노을·바다", ids: ["d5", "d4", "d3", "d6"] },
-      { key: "stay", label: "숙소·체험", ids: ["d7", "d8", "d2", "d1"] }
-    ],
-    places: [
-      { id: "d1", label: "1", cat: "visit", area: "대부남동", name: "더헤븐CC", lat: 37.2289, lng: 126.5655, desc: "서해 바다가 시원하게 내려다보이는 대부도 대표 골프장. 노을 타임 뷰가 끝내줘." },
-      { id: "d2", label: "2", cat: "exp", area: "대부동", name: "유리섬박물관", lat: 37.2217, lng: 126.6016, desc: "유리공예 전시·체험과 야외 조각공원이 어우러진 실내외 나들이 명소야." },
-      { id: "d3", label: "3", cat: "visit", area: "대부동 · 탄도", name: "탄도항", lat: 37.1921, lng: 126.6431, desc: "썰물 때 바닷길이 열리는 대부도 대표 노을 스팟이야." },
-      { id: "d4", label: "4", cat: "visit", area: "대부동 · 탄도", name: "누에섬 등대전망대", lat: 37.1875, lng: 126.6326, desc: "탄도항에서 걸어 건너가는 작은 섬. 풍력발전기와 낙조 풍경이 환상이야." },
-      { id: "d5", label: "5", cat: "visit", area: "대부동 · 구봉도", name: "구봉도 (낙조전망대)", lat: 37.2843, lng: 126.5423, desc: "대부 해솔길 최고의 바다 산책 코스와 노을 명소야." },
-      { id: "d6", label: "6", cat: "market", area: "대부북동 · 해변 먹거리", name: "방아머리 해변·먹거리", lat: 37.2844, lng: 126.5716, desc: "바지락 칼국수·해물파전·바다뷰 카페가 쭉 늘어선 대부도 먹거리 중심이야." },
-      { id: "m1", label: "M1", cat: "market", area: "대부북동 · 칼국수·게장", name: "황금손칼국수 간장게장", lat: 37.27053, lng: 126.57173, desc: "시원한 해물칼국수와 간장게장 조합으로 유명한 인기 맛집이야." },
-      { id: "m2", label: "M2", cat: "market", area: "방아머리 · 조개·칼국수", name: "사또 조개 칼국수", lat: 37.28700, lng: 126.57397, desc: "방아머리 해변 앞 조개구이·해물칼국수 맛집 (평점 4.2)." },
-      { id: "m3", label: "M3", cat: "market", area: "대부북동 · 오션뷰 칼국수", name: "대갓집 해물왕창칼국수", lat: 37.28601, lng: 126.57244, desc: "바다 보며 푸짐한 해물칼국수를 즐기는 대표 오션뷰 식당이야 (평점 4.2)." },
-      { id: "m4", label: "M4", cat: "market", area: "대부북동 · 횟집", name: "동원횟집", lat: 37.28778, lng: 126.57518, desc: "싱싱한 모둠회와 해산물을 즐기는 방아머리 인근 횟집이야." },
-      { id: "m5", label: "M5", cat: "market", area: "대부북동 · 바지락칼국수", name: "솔밭 우리밀칼국수", lat: 37.28190, lng: 126.56843, desc: "바지락칼국수와 파전 조합이 든든한 현지 인기 칼국수집이야." },
-      { id: "m6", label: "M6", cat: "market", area: "대선로 · 손칼국수", name: "장보화손칼국수집", lat: 37.27022, lng: 126.57157, desc: "오래 사랑받아 온 대선로 대표 바지락 손칼국수집이야." },
-      { id: "m7", label: "M7", cat: "market", area: "구봉길 · 오션뷰 카페", name: "왐왐커피", lat: 37.27685, lng: 126.56009, desc: "구봉도 바다 전망 통창과 루프탑이 유명한 인기 카페야 (평점 4.3)." },
-      { id: "d7", label: "7", cat: "airbnb", area: "대부남동 · 호텔·리조트", name: "더헤븐 리조트", lat: 37.2315, lng: 126.5609, desc: "바다 전망 객실과 휴양 시설을 갖춘 대부도 대표 오션뷰 리조트야." },
-      { id: "d8", label: "8", cat: "airbnb", area: "부흥로 · 풀빌라", name: "대부도 메르블루 키즈 풀빌라", lat: 37.22358, lng: 126.60423, desc: "평점 4.7 인기 개별 키즈 풀빌라! 가족 여행 숙소로 손꼽혀." },
-      { id: "d11", label: "H1", cat: "airbnb", area: "구봉길 · 오션뷰 펜션", name: "푸른섬펜션", lat: 37.27730, lng: 126.54960, desc: "구봉도 가까운 깔끔한 오션뷰 개별 펜션 (평점 4.2)." },
-      { id: "d12", label: "H2", cat: "airbnb", area: "소득길 · 오션뷰 펜션", name: "더헤븐 펜션", lat: 37.21237, lng: 126.60610, desc: "조용한 대부남동 바다 근처 인기 개별 펜션 (평점 4.2)." },
-      { id: "d13", label: "H3", cat: "airbnb", area: "선감동 · 스파·반려견", name: "판타루시아펜션", lat: 37.21785, lng: 126.63146, desc: "이국적인 외관과 스파, 반려견 동반이 가능한 감성 펜션이야." },
-      { id: "d14", label: "H4", cat: "airbnb", area: "대부남동 · 개별 펜션", name: "대부도해뜨는마을펜션", lat: 37.21112, lng: 126.57258, desc: "후기 100건 넘는 대부남동 대표 개별 펜션이야." },
-      { id: "d15", label: "H5", cat: "airbnb", area: "대부북동 · 오션뷰 펜션", name: "바다속으로펜션", lat: 37.24190, lng: 126.56216, desc: "탁 트인 바다 전망이 좋은 대부북동 개별 펜션이야." },
-      { id: "d16", label: "H6", cat: "airbnb", area: "대부남동 · 바닷가 펜션", name: "대부도바닷가허브펜션", lat: 37.21680, lng: 126.58851, desc: "아늑한 정원과 바닷가 산책이 좋은 개별 펜션이야 (평점 4.0)." },
-      { id: "d9", label: "9", cat: "near", area: "대부북동", name: "대부바다향기테마파크", lat: 37.2817, lng: 126.5784, desc: "풍차·갈대밭·꽃길이 넓게 펼쳐진 산책하기 딱 좋은 공원이야." },
-      { id: "d10", label: "10", cat: "exp", area: "화성 · 서신", name: "제부도", lat: 37.1686, lng: 126.6226, desc: "탄도항 바로 아래! 하루 두 번 열리는 바닷길과 해안 산책로가 유명해." }
-    ]
+    sub: "가고 싶은 곳을 콕 담으면 나만의 여행 지도가 완성돼!",
+    center: [37.5665, 126.9780], zoom: 11, querySuffix: "",
+    defaultRoute: [], presets: [],
+    places: []
   },
   istanbul: {
     id: "istanbul", mode: "illust", label: "이스탄불", center: [41.0151, 28.9795], zoom: 11,
@@ -1342,11 +1437,14 @@ let isPicking = false;
 let customPlaces = [];
 let autoPlaces = [];
 let autoLoadingCity = null;
-// Nearby-loaded places are shown ON the map as small dot+name pins
+// Nearby-loaded places are shown ON the map as small dot pins
 // (separate from the big numbered course pins), nearest first, capped
 // so the map stays readable; the full list remains in the directory.
-const NEARBY_MAP_LIMIT = 36;
-let nearbyVisible = true;
+// v2: fewer dots on the map by default and hidden behind the toggle.
+const NEARBY_MAP_LIMIT = 12;
+let nearbyVisible = false;
+const DIR_INITIAL_LIMIT = 6;
+let dirExpanded = false; // v2: place list shows 6 cards first + [장소 더 보기]
 let nearbyCenter = null; // {lat,lng} the last nearby load was centred on
 // Nearby loads NEVER refit the map (2026-12-28): pins are added on
 // whatever centre/zoom the user is already looking at, first load too.
@@ -1982,12 +2080,10 @@ function updateNearbyToggle() {
   if (!btn) return;
   const total = autoPlaces.length;
   if (!total) { btn.className = "nearby-toggle-chip"; btn.textContent = ""; return; }
-  const shown = visibleNearbyPlaces(true).length;
+  // v2: no raw N/M counters — just plain words.
   btn.className = "nearby-toggle-chip show" + (nearbyVisible ? "" : " off");
   btn.setAttribute("aria-pressed", nearbyVisible ? "true" : "false");
-  btn.textContent = nearbyVisible
-    ? "● 주변 핀 " + shown + (total > shown ? "/" + total : "") + "곳 끄기"
-    : "○ 주변 핀 " + total + "곳 켜기";
+  btn.textContent = nearbyVisible ? "● 주변 핀 끄기" : "○ 주변 핀 보기";
 }
 function nearbyCenterKey(cid) { return "mynearkok_h_nearby_center_" + cid; }
 function loadNearbyCenter(cid) {
@@ -2120,7 +2216,8 @@ function syncCityState() {
   customPlaces = loadCustomPlaces(city.id);
   autoPlaces = loadAutoPlaces(city.id);
   nearbyCenter = loadNearbyCenter(city.id);
-  nearbyVisible = true;
+  nearbyVisible = false; // v2: default map shows route pins only (clean)
+  dirExpanded = false;
   courseFitSuppressedRouteKey = null;
   routeIds = loadRoute(city.id);
   const all = allPlaces();
@@ -2137,9 +2234,8 @@ function syncCityState() {
   document.getElementById("pickMapBtn").textContent = "지도에서 찍기";
   document.getElementById("pickCoordText").textContent =
     "이름만 입력하면 실제 위치 자동 검색!";
-  document.getElementById("pageTitle").textContent = city.title;
-  document.getElementById("pageSub").textContent = city.sub;
-  document.title = city.title;
+  if (document.body.dataset.page === "start") applyHeaderForPage("start");
+  else applyHeaderForPage(document.body.dataset.page || "map");
 
   // Every city opens on the real map (picture only on the finished map).
   mapViewMode = "osm";
@@ -2235,7 +2331,6 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       : city.center);
   if (!center || typeof center[0] !== "number" || typeof center[1] !== "number") return;
   autoLoadingCity = city.id;
-  nearbyVisible = true;
   snapshotNearbyView(); // centre/zoom/size before anything re-renders
   renderDirectory();
   const [lat, lng] = center;
@@ -2312,7 +2407,6 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       saveAutoPlaces(city.id, picked);
       nearbyCenter = { lat, lng };
       saveNearbyCenter(city.id, nearbyCenter);
-      nearbyVisible = true;
       // Keep centre/zoom exactly as-is: no fitBounds after a nearby
       // load, and suppress the async road-route course fit too.
       courseFitSuppressedRouteKey = routeIds.join(",");
@@ -2324,6 +2418,8 @@ async function fetchAutoNearby(city, useMapCenter, explicitCenter) {
       currentFilter = "all";
       document.querySelectorAll(".chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
       focusSingleId = null;
+      // renderAll(true) at the end draws whatever nearbyVisible is
+      // (the reload button sets it true; a silent auto-load keeps it off).
     }
   } catch (e) {}
   if (autoLoadingCity === city.id) autoLoadingCity = null;
@@ -3051,7 +3147,7 @@ function renderIllustMap() {
     btn.className = "pin nearby-illust" + (selectedId === p.id ? " selected" : "") + (q.x > 74 ? " nb-flip" : "");
     btn.style.left = q.x + "%";
     btn.style.top = q.y + "%";
-    btn.innerHTML = nearbyPinHtml(p, i < 4 || selectedId === p.id);
+    btn.innerHTML = nearbyPinHtml(p, selectedId === p.id);
     btn.setAttribute("aria-label", p.name);
     btn.addEventListener("click", (e) => {
       if (isPicking && effectiveMapMode() === "osm") return; // picture map: pins always viewable
@@ -3182,10 +3278,11 @@ function renderOsmMap(skipFit) {
     });
   }
 
-  // Nearby-loaded places: small dot+name pins under the course pins.
+  // Nearby-loaded places: small dot pins under the course pins.
   const nearbyShown = visibleNearbyPlaces();
   nearbyShown.forEach((p, i) => {
-    const showLabel = curZoom >= 13 || i < 10 || selectedId === p.id;
+    // v2: only the tapped pin shows its name (no scattered text banners).
+    const showLabel = selectedId === p.id;
     const icon = L.divIcon({
       className: "",
       html: nearbyPinHtml(p, showLabel),
@@ -3656,10 +3753,11 @@ function renderDetail() {
   const mapUrl = (typeof p.lat === "number")
     ? ("https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng)
     : ("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name + " " + getCity().querySuffix));
-  const cityTag = getCity().label === "대부도·자동검색" ? "대부도" : getCity().label;
+  const cityLabelNow = getCity().label;
+  const cityTag = (cityLabelNow === "대부도·자동검색" || cityLabelNow === "내 여행") ? "" : cityLabelNow;
   const searchName = (p.origName || p.name).trim();
-  const blogUrl = "https://search.naver.com/search.naver?where=view&query=" + encodeURIComponent(cityTag + " " + searchName + " 후기");
-  const naverMapUrl = "https://map.naver.com/p/search/" + encodeURIComponent(searchName + " " + cityTag);
+  const blogUrl = "https://search.naver.com/search.naver?where=view&query=" + encodeURIComponent((cityTag ? cityTag + " " : "") + searchName + " 후기");
+  const naverMapUrl = "https://map.naver.com/p/search/" + encodeURIComponent((searchName + " " + cityTag).trim());
 
   const exitTip = findGatewayExitGuide(p.name + " " + (p.origName || ""));
   const isHub = /(공항|항|터미널|역|Airport|Port|Station)/i.test(p.name + " " + (p.origName || ""));
@@ -3690,10 +3788,10 @@ function renderDetail() {
     + (inRoute ? '<button type="button" id="detailGoRouteBtn" class="btn-outline">📍 내 경로 보기</button>' : '')
     + '<a class="btn-outline" href="' + blogUrl + '" target="_blank" rel="noopener">블로그 후기</a>'
     + '<a class="btn-outline" href="' + naverMapUrl + '" target="_blank" rel="noopener">네이버 지도</a>'
-    + '<a id="googleReviewLink" data-pid="' + escapeHtml(p.id) + '" class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글 리뷰·지도</a>'
+    + '<a id="googleReviewLink" data-pid="' + escapeHtml(p.id) + '" class="btn-outline" href="' + mapUrl + '" target="_blank" rel="noopener">구글 리뷰·영업시간</a>'
     + ((p.isCustom || p.cat === "custom") ? '<button type="button" id="deleteCustomBtn" class="btn-danger">완전 삭제</button>' : '')
     + '</div>'
-    + '<div class="aff-slot"><strong>제휴 예약 자리:</strong> ' + escapeHtml(getCity().label) + ' 숙소 · 티켓 · 투어 예약 링크 연결</div>';
+    + '<p style="margin:10px 0 0;font-size:12px;color:#6f6457;line-height:1.5;">영업시간·휴무·리뷰는 <a href="' + mapUrl + '" target="_blank" rel="noopener" style="color:#b85035;font-weight:800;">구글 지도</a>에서 가기 전에 최신 정보로 확인해 줘.</p>';
 
   loadDetailPhoto(p, document.getElementById("detailPhoto"));
 
@@ -3703,7 +3801,7 @@ function renderDetail() {
       const tb = document.getElementById("nearbyTransitBox");
       if (!tb || tb.dataset.pid !== p.id) return;
       if (!items.length) {
-        tb.textContent = "주변 정류장 정보는 아래 [구글 리뷰·지도]에서 바로 확인해 줘!";
+        tb.textContent = "주변 정류장 정보는 아래 [구글 리뷰·영업시간]에서 바로 확인해 줘!";
         return;
       }
       tb.innerHTML = "<strong>가까운 탑승지 (도보 예상):</strong><br>"
@@ -3785,18 +3883,28 @@ function renderDirectory() {
   }
   const list = allPlaces().filter(matchesFilter);
   if (!list.length) {
-    grid.innerHTML = '<div class="route-empty">이 분류엔 아직 장소가 없어! <strong>↻ 주변 불러오기</strong> 또는 <strong>콕! 찍기</strong>를 써 봐.</div>';
+    grid.innerHTML = '<div class="route-empty">' + (autoPlaces.length
+      ? '이 분류엔 아직 장소가 없어! 다른 분류를 눌러 보거나 <strong>↻ 주변 불러오기</strong>를 눌러 봐.'
+      : '아직 담긴 장소가 없어! 위 <strong>콕! 찍기</strong>로 가고 싶은 곳을 먼저 담아 봐.') + '</div>';
     return;
   }
+  // v2: 담은 코스(=route) 장소를 먼저 보여 주고, 나머지를 뒤에 붙인다.
+  const dayIds = activeRouteIdsForDay();
+  const inDay = new Set(dayIds);
+  const ordered = [];
+  dayIds.forEach(id => { const p = list.find(x => x.id === id); if (p) ordered.push(p); });
+  list.forEach(p => { if (!inDay.has(p.id)) ordered.push(p); });
+  const total = ordered.length;
+  const shownList = dirExpanded ? ordered : ordered.slice(0, DIR_INITIAL_LIMIT);
+  const restCount = total - shownList.length;
   const nearbyNote = autoPlaces.length
     ? '<div style="padding:8px 10px;margin-bottom:8px;border-radius:10px;background:#eef5ef;border:1px solid #cfe0d2;color:#33523d;font-size:12px;font-weight:700;line-height:1.5;">'
       + (nearbyVisible
-        ? '● 주변 불러온 ' + autoPlaces.length + '곳 중 가까운 ' + visibleNearbyPlaces(true).length + '곳을 지도에 작은 핀으로 올려뒀어. 나머지는 이 목록에서 골라 담아 줘.'
-        : '○ 주변 핀이 꺼져 있어. 지도 왼쪽 위 버튼으로 다시 켤 수 있어.')
+        ? '지도에 가까운 주변 장소를 작은 핀으로 보여 주고 있어. 끄고 싶으면 지도 위 [주변 핀 끄기]를 눌러.'
+        : '주변 장소는 지도 위 [주변 핀 보기]를 누르면 작은 핀으로 보여 줘.')
       + '</div>'
     : "";
-  const dayIds = activeRouteIdsForDay();
-  grid.innerHTML = nearbyNote + list.map(p => {
+  const cardsHtml = shownList.map(p => {
     const rIdx = dayIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     const dist = isNearbyPlace(p) ? nearbyDistText(p) : "";
@@ -3811,6 +3919,10 @@ function renderDirectory() {
       + (inRoute ? (rIdx + 1) + "번 ✓" : "+ 담기")
       + '</button></div>';
   }).join("");
+  const moreHtml = total > DIR_INITIAL_LIMIT
+    ? '<button type="button" class="dir-more-btn" id="dirMoreBtn">' + (dirExpanded ? '접기' : ('장소 더 보기 (남은 ' + restCount + '곳)')) + '</button>'
+    : "";
+  grid.innerHTML = nearbyNote + cardsHtml + moreHtml;
 
   grid.querySelectorAll("[data-select]").forEach(row => {
     row.addEventListener("click", (e) => {
@@ -3834,6 +3946,13 @@ function renderDirectory() {
       toggleRoute(btn.dataset.toggle);
     });
   });
+  const moreBtn = grid.querySelector("#dirMoreBtn");
+  if (moreBtn) {
+    moreBtn.addEventListener("click", () => {
+      dirExpanded = !dirExpanded;
+      renderDirectory();
+    });
+  }
 }
 
 function renderMapQuickRouteBar() {
@@ -3987,6 +4106,7 @@ document.querySelectorAll(".chip").forEach(chip => {
     currentFilter = chip.dataset.filter;
     focusSingleId = null;
     courseFitSuppressedRouteKey = null;
+    dirExpanded = false; // 새 분류는 다시 6곳부터
     renderAll();
   });
 });
@@ -4016,6 +4136,7 @@ document.getElementById("mapPickBtn").addEventListener("click", (e) => {
 document.getElementById("reloadNearbyBtn").addEventListener("click", async () => {
   const city = getCity();
   if (autoLoadingCity === city.id) return;
+  nearbyVisible = true; // 사용자가 직접 불러오면 주변 핀을 보여 준다
   if (leafletMap) {
     // Real map only: load around what is on screen right now.
     fetchAutoNearby(city, true);
@@ -4846,6 +4967,26 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
     }
   }
 
+  // === v2 완성 지도 요약 배지: 총 몇 곳 · 이동 거리 · 이동 시간 ===
+  // (제목 띠 오른쪽에 항상 보이게 — 완성 지다움의 핵심 정보)
+  try {
+    const badgeParts = ["총 " + places.length + "곳"];
+    if (road && road.distance) badgeParts.push("약 " + (road.distance / 1000).toFixed(1) + "km");
+    if (road && road.duration) badgeParts.push("이동 약 " + fmtMins(road.duration));
+    const badge = badgeParts.join(" · ");
+    ctx.save();
+    ctx.font = '900 22px "Pretendard", sans-serif';
+    const bw = Math.min(W - 120, ctx.measureText(badge).width + 36);
+    const bx = W - 48 - bw, by = 32;
+    rr(bx, by, bw, 48, 24);
+    ctx.fillStyle = "rgba(255,253,249,0.95)"; ctx.fill();
+    ctx.strokeStyle = "rgba(255,253,249,0.95)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = "#b85035"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(badge, bx + bw / 2, by + 25);
+    ctx.restore();
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  } catch (e) {}
+
   // === Place speech-bubble labels (all places, leader line + endpoint dot) ===
   const dense = pts.length > 6;
   const pinR = dense ? 22 : 26;
@@ -5183,21 +5324,49 @@ async function renderFinishedPair(city, places, brief, day) {
   const realUrl = cv ? cv.toDataURL("image/jpeg", 0.82) : "";
   return { pictureUrl, realUrl, bgImg };
 }
+// v2: 짧은 안내 토스트 (화면 어디서든 같은 말이 보이게)
+let __appToastTimer = null;
+function showAppToast(text, ms) {
+  let el = document.getElementById("appToast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "appToast";
+    el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(12px);z-index:9600;max-width:min(92vw,430px);padding:12px 16px;border-radius:14px;background:rgba(61,44,36,.95);color:#fffdf9;font-size:13.5px;font-weight:800;line-height:1.5;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.style.opacity = "1";
+  el.style.transform = "translateX(-50%) translateY(0)";
+  if (__appToastTimer) clearTimeout(__appToastTimer);
+  __appToastTimer = setTimeout(() => {
+    el.style.opacity = "0";
+    el.style.transform = "translateX(-50%) translateY(12px)";
+  }, ms || 3400);
+}
 async function openFinishedMapForCurrentRoute() {
   const city = getCity();
   const dm = loadDayMap(city.id);
-  if (!routeIds.length) {
-    document.getElementById("shareMsg").textContent = "먼저 경로에 장소를 1곳 이상 담아 줘!";
+  const msg = document.getElementById("shareMsg");
+  // v2 "완성" 기준: 지금 코스(또는 선택한 일차)에 최소 2곳은 있어야
+  // 동선과 이동 시간이 담긴 완성 지도가 된다. 1곳짜리는 열지 않는다.
+  const sourceIds = activeDayFilter > 0
+    ? routeIds.filter(id => isPlaceInDay(city.id, id, dm, activeDayFilter))
+    : routeIds.slice();
+  if (sourceIds.length < 2) {
+    const gateMsg = "최소 2곳 이상 담아야 동선과 이동 시간이 담긴 완성 지도가 돼! 1곳만 더 골라 봐.";
+    if (msg) { msg.textContent = gateMsg; msg.style.color = "#c85234"; msg.style.fontWeight = "800"; }
+    showAppToast(gateMsg);
     return false;
   }
-  const daySource = activeDayFilter > 0
-    ? routeIds.filter(id => isPlaceInDay(city.id, id, dm, activeDayFilter))
-    : routeIds;
-  const sourceIds = daySource.length ? daySource : routeIds;
   const routePlaces = sourceIds.map(id => getPlace(id)).filter(Boolean);
-  if (!routePlaces.length) return false;
+  if (routePlaces.length < 2) {
+    const gateMsg = "최소 2곳 이상 담아야 동선과 이동 시간이 담긴 완성 지도가 돼! 1곳만 더 골라 봐.";
+    if (msg) { msg.textContent = gateMsg; msg.style.color = "#c85234"; msg.style.fontWeight = "800"; }
+    showAppToast(gateMsg);
+    return false;
+  }
   const names = routePlaces.map((p, i) => (i + 1) + ". " + p.name);
-  const msg = document.getElementById("shareMsg");
   const brief = loadTripBrief();
   const daySuffix = activeDayFilter > 0 ? (" · " + activeDayFilter + "일차") : "";
   const title = (city.label || "여행") + daySuffix + " (" + new Date().toLocaleDateString("ko-KR") + ")";
@@ -5227,9 +5396,9 @@ async function openFinishedMapForCurrentRoute() {
   const reqText = "[마니콕 손그림 지도 제작 요청]\n지역: " + city.label + briefLine + "\n경로:\n" + names.join("\n") + "\n링크: " + window.location.href;
   try {
     await navigator.clipboard.writeText(reqText);
-    msg.textContent = "경로를 저장하고 완성 지도를 띄웠어! (요청 문구도 복사 완료)";
+    if (msg) { msg.style.color = ""; msg.style.fontWeight = ""; msg.textContent = "경로를 저장하고 완성 지도를 띄웠어! (요청 문구도 복사 완료)"; }
   } catch (e) {
-    msg.textContent = "경로를 저장하고 완성 지도를 띄웠어!";
+    if (msg) { msg.style.color = ""; msg.style.fontWeight = ""; msg.textContent = "경로를 저장하고 완성 지도를 띄웠어!"; }
   }
   return true;
 }
@@ -6456,7 +6625,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
     // 3) Auto-fill arrival gateway!
     userEditedStart = false;
     autoFillGateway();
-    // 4) Days — 칩은 2박3일+ 하나지만, 입력한 정확한 기간(3박4일·4박5일 등)은 brief.days에 그대로 보존
+    // 4) Days — 칩은 당일치기/1박2일/2박3일/3박4일+ 이고, 입력한 정확한 기간(4박5일 등)은 brief.days에 그대로 보존
     let foundDays = "";
     let exactDays = "";
     const koNum = { "일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9 };
@@ -6470,10 +6639,10 @@ async function fetchLiveGatewayOptions(dest, trans) {
       if (nights >= 1) {
         const totalDays = dayMatch[2] ? toNum(dayMatch[2]) : (nights + 1);
         exactDays = nights + "박" + totalDays + "일";
-        foundDays = nights === 1 ? "1박2일" : "2박3일+";
+        foundDays = nights === 1 ? "1박2일" : (nights === 2 ? "2박3일" : "3박4일+");
       }
     } else if (/일주일/.test(raw)) {
-      foundDays = "2박3일+";
+      foundDays = "3박4일+";
       exactDays = "일주일";
     }
     exactDaysLabel = exactDays;
@@ -6495,7 +6664,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
       { re: /(온천|노천|스파|휴양|힐링)/, vibe: "온천·휴양" },
       { re: /(명소|관광|사진|바다|전망|구경)/, vibe: "명소·사진" },
       { re: /(야경|체험|공연|타워|쇼핑|상가)/, vibe: "체험·야경" },
-      { re: /(숙소|호텔|펜션|리조트|잠|1박)/, vibe: "숙소·펜션" }
+      { re: /(숙소|호텔|펜션|리조트|잠|1박)/, vibe: "숙소" }
     ];
     vibeMap.forEach(vm => {
       if (vm.re.test(raw)) {
@@ -6522,7 +6691,7 @@ async function fetchLiveGatewayOptions(dest, trans) {
       msg.textContent = "좋아! " + (parts.length ? (parts.join(" · ") + " 확인했어. ") : "")
         + missing.join(", ") + "만 아래에서 골라 줘!";
     } else {
-      msg.textContent = "완벽해! (" + parts.join(" · ") + ") 바로 [내 여행 지도 콕! 시작하기] 눌러 줘!";
+      msg.textContent = "완벽해! (" + parts.join(" · ") + ") 바로 [이대로 지도 만들기 →] 눌러 줘!";
     }
   }
   quickBtn.addEventListener("click", parseQuickSentence);
@@ -6628,14 +6797,18 @@ async function fetchLiveGatewayOptions(dest, trans) {
     if (b && b.dest) destInput.value = b.dest;
     if (b && b.startPoint) startInput.value = b.startPoint;
     setPage("start");
+    if (typeof window.__mynearkokOpenStartStep === "function") window.__mynearkokOpenStartStep();
   });
 
   goBtn.addEventListener("click", async () => {
     const dest = destInput.value.trim();
     if (!dest) {
-      // No new destination: never block here. Go straight to the
-      // map screen (2nd tab, labelled 2. 경로) with the city/course already being worked on
-      // (2026-12-28 request). Nothing is created or erased.
+      // 목적지를 안 적었으면: 만들고 있던 지도가 있으면 그대로 그 지도로 가고(막지 않음),
+      // 아직 아무것도 없으면 1번 질문에 목적지를 먼저 적도록 안내한다 (v2).
+      if (!routeIds.length) {
+        msg.textContent = "1번에 어디로 갈지 먼저 적어 줘! (예: 부산)";
+        return;
+      }
       msg.textContent = "";
       renderAll();
       setPage("map");
@@ -6777,6 +6950,99 @@ async function fetchLiveGatewayOptions(dest, trans) {
   });
 })();
 
+// ===== v2: 첫 화면 히어로 쇼케이스 + 3가지 질문 스텝 =====
+function applyHeaderForPage(page) {
+  const t = document.getElementById("pageTitle");
+  const s = document.getElementById("pageSub");
+  if (!t || !s) return;
+  if (page === "start") {
+    t.textContent = "마니콕";
+    s.textContent = "여행이 처음이어도, 언어 몰라도 척척!";
+    document.title = "마니콕 (MyNearKok) — 내 여행 지도";
+    return;
+  }
+  const city = getCity();
+  t.textContent = city.title;
+  s.textContent = city.sub;
+  document.title = city.title;
+}
+(function initStartHeroV2() {
+  const hero = document.getElementById("startHero");
+  if (!hero) return;
+  const track = document.getElementById("heroTrack");
+  const dots = Array.from(hero.querySelectorAll(".hero-dot"));
+  const slides = Array.from(hero.querySelectorAll(".hero-slide"));
+  if (!slides.length) return;
+  let idx = 0, timer = null;
+  function go(n) {
+    idx = ((n % slides.length) + slides.length) % slides.length;
+    if (track) track.style.transform = "translateX(-" + (idx * 100) + "%)";
+    dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+  }
+  function stopAuto() { if (timer) { clearInterval(timer); timer = null; } }
+  function startAuto() {
+    stopAuto();
+    timer = setInterval(function () {
+      if (document.body.dataset.page !== "start") return;
+      if (document.body.classList.contains("ts-step-open")) return;
+      go(idx + 1);
+    }, 3800);
+  }
+  dots.forEach((d, i) => d.addEventListener("click", function () { go(i); startAuto(); }));
+  const prev = document.getElementById("heroPrev");
+  const next = document.getElementById("heroNext");
+  if (prev) prev.addEventListener("click", function () { go(idx - 1); startAuto(); });
+  if (next) next.addEventListener("click", function () { go(idx + 1); startAuto(); });
+  const showcase = document.getElementById("heroShowcase");
+  if (showcase) {
+    let sx = 0, sy = 0;
+    showcase.addEventListener("touchstart", function (e) {
+      if (e.touches && e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }
+    }, { passive: true });
+    showcase.addEventListener("touchend", function (e) {
+      if (!e.changedTouches || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) { go(idx + (dx < 0 ? 1 : -1)); startAuto(); }
+    }, { passive: true });
+  }
+  function hasSavedRouteWork() {
+    try {
+      const cur = localStorage.getItem(routeKey(currentCityId));
+      if (cur) { const arr = JSON.parse(cur); if (Array.isArray(arr) && arr.length) return true; }
+      const cust = localStorage.getItem(customKey(currentCityId));
+      if (cust) { const arr2 = JSON.parse(cust); if (Array.isArray(arr2) && arr2.length) return true; }
+      const ids = Object.keys(userCities || {});
+      for (let i = 0; i < ids.length; i++) {
+        const r = localStorage.getItem(routeKey(ids[i]));
+        if (r) { const a = JSON.parse(r); if (Array.isArray(a) && a.length) return true; }
+      }
+    } catch (e) {}
+    return false;
+  }
+  window.__mynearkokRefreshHeroContinue = function () {
+    const btn = document.getElementById("tsContinueBtn");
+    if (btn) btn.classList.toggle("show", hasSavedRouteWork());
+  };
+  window.__mynearkokOpenStartStep = function () {
+    document.body.classList.add("ts-step-open");
+    stopAuto();
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
+    const inp = document.getElementById("tsDestInput");
+    if (inp) setTimeout(function () { try { inp.focus({ preventScroll: true }); } catch (e) {} }, 240);
+  };
+  window.__mynearkokBackToHero = function () {
+    document.body.classList.remove("ts-step-open");
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
+    startAuto();
+  };
+  const cta = document.getElementById("heroStartCta");
+  if (cta) cta.addEventListener("click", window.__mynearkokOpenStartStep);
+  const back = document.getElementById("tsBackBtn");
+  if (back) back.addEventListener("click", window.__mynearkokBackToHero);
+  window.__mynearkokRefreshHeroContinue();
+  startAuto();
+})();
+
 const LAST_UI_STORE = "mynearkok_last_ui_v1";
 function saveLastUi(page) {
   try {
@@ -6792,6 +7058,9 @@ function loadLastUi() {
 }
 function setPage(page) {
   document.body.dataset.page = page;
+  if (page === "start") document.body.classList.remove("ts-step-open");
+  applyHeaderForPage(page);
+  if (page === "start" && typeof window.__mynearkokRefreshHeroContinue === "function") window.__mynearkokRefreshHeroContinue();
   saveLastUi(page);
   document.querySelectorAll("#bottomNav [data-nav]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.nav === page);
@@ -6821,6 +7090,7 @@ renderAll = function (keepMapView) {
     nc.style.display = savedCnt > 0 ? "inline-block" : "none";
   }
   saveLastUi(document.body.dataset.page);
+  if (typeof window.__mynearkokRefreshHeroContinue === "function") window.__mynearkokRefreshHeroContinue();
 };
 if (location.hash && location.hash.includes("r=")) {
   setPage("map");
