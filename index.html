@@ -975,6 +975,7 @@
         <svg id="pinCalloutSvg"></svg>
         <div id="pinCallout" role="status"></div>
       </div>
+      <div id="pinEditPanel" style="display:none;margin:8px 0 4px;padding:10px;border-radius:12px;border:1.5px solid #d9b89c;background:#fffaf4;box-shadow:0 3px 10px rgba(90,67,53,.08);"></div>
       <div class="filters" id="filterBar" style="margin:8px 0 4px;">
         <button class="chip active" data-filter="all">전체</button>
         <button class="chip" data-filter="custom">내가 콕 한 곳</button>
@@ -1895,7 +1896,7 @@ function bindUserDescEditor(root, place) {
       saveDayMap(cityId, dmSave);
     }
     const dayHint = activeDayFilter >= 1 ? (activeDayFilter + "일차에 ") : "";
-    const fromCallout = Boolean(btn.closest("#pinCallout"));
+    const fromCallout = Boolean(btn.closest("#pinCallout") || btn.closest("#pinEditPanel"));
     if (msg) msg.textContent = ok ? (dayHint + "저장됐어 ✓") : "저장 공간이 부족해";
     // Refresh pins, callout, quick bar & directory without resetting zoom/pan.
     renderAll(true);
@@ -1904,6 +1905,7 @@ function bindUserDescEditor(root, place) {
       setTimeout(() => {
         if (selectedId === place.id) {
           selectedId = null;
+          pinCalloutVisible = false;
           renderPinCallout();
         }
       }, 380);
@@ -2873,7 +2875,7 @@ function renderPinCallout() {
   const svg = document.getElementById("pinCalloutSvg");
   const wrap = document.getElementById("mapWrap");
   if (!box || !svg || !wrap) return;
-  const hide = () => { box.style.display = "none"; svg.innerHTML = ""; };
+  const hide = () => { box.style.display = "none"; svg.innerHTML = ""; renderPinEditPanel(null); };
   if (!pinCalloutVisible) { hide(); return; }
   const p = getPlace(selectedId);
   if (!p) { hide(); return; }
@@ -2903,11 +2905,11 @@ function renderPinCallout() {
   box.innerHTML = '<button type="button" class="pc-close" aria-label="닫기">×</button>'
     + '<div class="pc-title">' + escapeHtml(lines.title) + '</div>'
     + (lines.sub ? '<div class="pc-sub">' + escapeHtml(lines.sub) + '</div>' : "")
-    + (rIdx < 0 ? '<button type="button" class="pc-add">+ 경로에 담기</button>' : userDescEditorHtml(p));
+    + (rIdx < 0 ? '<button type="button" class="pc-add">+ 경로에 담기</button>' : '<div style="font-size:10.5px;font-weight:700;color:#c26a2b;margin-top:2px;">↓ 아래 칸에서 이름·메모·고양이 핀 수정</div>');
   box.querySelector(".pc-close").addEventListener("click", (e) => {
     e.stopPropagation(); pinCalloutVisible = false; renderPinCallout();
   });
-  bindUserDescEditor(box, p);
+  renderPinEditPanel(rIdx >= 0 ? p : null);
   const addBtn = box.querySelector(".pc-add");
   if (addBtn) {
     addBtn.addEventListener("click", (e) => {
@@ -3934,6 +3936,31 @@ function renderMapQuickRouteBar() {
   if (nextScroller && prevScrollLeft > 0) {
     nextScroller.scrollLeft = prevScrollLeft;
   }
+}
+
+function renderPinEditPanel(p) {
+  const panel = document.getElementById("pinEditPanel");
+  if (!panel) return;
+  if (!p || !pinCalloutVisible) {
+    panel.style.display = "none";
+    panel.innerHTML = "";
+    return;
+  }
+  panel.style.display = "block";
+  panel.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">'
+    + '<strong style="font-size:12.5px;color:#5a4335;">✏️ 핀 수정 · ' + escapeHtml(p.name) + '</strong>'
+    + '<button type="button" id="pinEditCloseBtn" aria-label="닫기" style="border:none;background:transparent;font-size:16px;font-weight:800;color:#8c7463;cursor:pointer;line-height:1;padding:0 4px;">×</button>'
+    + '</div>'
+    + userDescEditorHtml(p);
+  const cBtn = document.getElementById("pinEditCloseBtn");
+  if (cBtn) {
+    cBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pinCalloutVisible = false;
+      renderPinCallout();
+    });
+  }
+  bindUserDescEditor(panel, p);
 }
 
 function renderAll(keepMapView) {
