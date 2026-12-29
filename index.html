@@ -1207,11 +1207,11 @@
       <div id="hdLbTrack" style="display:flex;transition:transform .38s cubic-bezier(.22,1,.36,1);">
         <figure style="flex:0 0 100%;margin:0;box-sizing:border-box;padding:0 2px;">
           <figcaption style="margin:0 0 8px;color:#fff6ed;font-size:17px;font-weight:900;text-align:center;" data-i18n="1. 그림지도 완성본">1. 그림지도 완성본</figcaption>
-          <img id="hdLightboxImg" src="" alt="완성 그림지도" data-i18n-alt="완성 그림지도" style="display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;box-sizing:border-box;">
+          <img id="hdLightboxImg" src="" alt="완성 그림지도" data-i18n-alt="완성 그림지도" draggable="false" style="touch-action:pan-y;user-select:none;-webkit-user-drag:none;display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #f7e6cf;background:#fcf6ec;box-sizing:border-box;">
         </figure>
         <figure id="hdLbRealPage" style="flex:0 0 100%;margin:0;box-sizing:border-box;padding:0 2px;">
           <figcaption style="margin:0 0 8px;color:#fff6ed;font-size:17px;font-weight:900;text-align:center;" data-i18n="2. 실제지도 완성본">2. 실제지도 완성본</figcaption>
-          <img id="hdLightboxRealImg" src="" alt="완성 실제지도" data-i18n-alt="완성 실제지도" style="display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #cfe3d8;background:#eef4f0;box-sizing:border-box;">
+          <img id="hdLightboxRealImg" src="" alt="완성 실제지도" data-i18n-alt="완성 실제지도" draggable="false" style="touch-action:pan-y;user-select:none;-webkit-user-drag:none;display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.5);border:3px solid #cfe3d8;background:#eef4f0;box-sizing:border-box;">
         </figure>
       </div>
     </div>
@@ -1223,9 +1223,9 @@
     <div id="hdLbEmptyNotice" style="display:none;max-width:420px;margin:8px 0;padding:36px 26px;border-radius:18px;background:rgba(255,250,244,.95);border:2px dashed #e6cfa8;color:#5a4335;font-size:15px;font-weight:800;text-align:center;line-height:1.7;" data-i18n-html="🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.">🐾 이 날에 담긴 장소가 아직 없어!<br>지도에서 날짜를 지정해 줘.</div>
     <div id="hdLightboxTitle" style="margin-top:12px;color:#fff6ed;font-size:14px;font-weight:800;text-align:center;"></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center;align-items:center;">
-      <button type="button" id="hdLbZoomOut" aria-label="축소" data-i18n-aria="축소" style="padding:8px 13px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">−</button>
-      <button type="button" id="hdLbZoomReset" aria-label="원래 크기" data-i18n-aria="원래 크기" style="padding:8px 12px;border-radius:999px;border:1.5px solid rgba(247,230,207,.5);background:rgba(255,250,244,.1);color:#fff6ed;font-size:12px;font-weight:800;cursor:pointer;min-width:54px;">100%</button>
-      <button type="button" id="hdLbZoomIn" aria-label="확대" data-i18n-aria="확대" style="padding:8px 13px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">+</button>
+      <button type="button" id="hdLbZoomOut" aria-label="축소" data-i18n-aria="축소" style="min-width:48px;min-height:48px;padding:8px 13px;touch-action:manipulation;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">−</button>
+      <button type="button" id="hdLbZoomReset" aria-label="원래 크기" data-i18n-aria="원래 크기" style="min-height:48px;padding:8px 12px;touch-action:manipulation;border-radius:999px;border:1.5px solid rgba(247,230,207,.5);background:rgba(255,250,244,.1);color:#fff6ed;font-size:12px;font-weight:800;cursor:pointer;min-width:54px;">100%</button>
+      <button type="button" id="hdLbZoomIn" aria-label="확대" data-i18n-aria="확대" style="min-width:48px;min-height:48px;padding:8px 13px;touch-action:manipulation;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.16);color:#fff6ed;font-size:15px;font-weight:900;cursor:pointer;">+</button>
       <button type="button" id="hdLbShareBtn" style="padding:10px 18px;border-radius:999px;border:0;background:#d96b4d;color:#fff;font-size:13px;font-weight:800;cursor:pointer;" data-i18n="🔗 링크 공유하기">🔗 링크 공유하기</button>
       <button type="button" id="hdLbGoMapBtn" style="padding:10px 18px;border-radius:999px;border:1.5px solid #f7e6cf;background:rgba(255,250,244,.18);color:#fff6ed;font-size:13px;font-weight:800;cursor:pointer;" data-i18n="🗺️ 지도에서 보기">🗺️ 지도에서 보기</button>
     </div>
@@ -5682,6 +5682,7 @@ async function selectHdLightboxDay(day) {
     const pair = await renderFinishedPair(city, places, loadTripBriefForCity(city), day);
     const url = pair.pictureUrl;
     if (img) { img.style.transition = "none"; img.src = url; img.style.opacity = "1"; img.style.transform = "scale(1)"; }
+    if (window.__hdResetZoom) window.__hdResetZoom();
     const realImg = document.getElementById("hdLightboxRealImg");
     const realPage = document.getElementById("hdLbRealPage");
     if (realImg) realImg.src = pair.realUrl;
@@ -5727,6 +5728,7 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   // Stage 1: hide map first so big map name shines alone in the center!
   if (viewport) { viewport.style.transition = "none"; viewport.style.opacity = "0"; viewport.style.transform = "scale(.88)"; }
   img.style.opacity = "1"; img.style.transform = "scale(1)";
+  if (window.__hdResetZoom) window.__hdResetZoom();
   if (ttl) { ttl.style.transition = "none"; ttl.style.opacity = "0"; }
   lb.style.display = "flex";
   if (toast) {
@@ -5776,9 +5778,8 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
   const activeLbImg = () => (hdLbPage === 1 && realPicImg ? realPicImg : picImg);
   const clampPan = (img) => {
     if (!img || zScale <= 1) { zTx = 0; zTy = 0; return; }
-    const rect = img.getBoundingClientRect();
-    const maxX = Math.max(0, (rect.width * (zScale - 1)) / 2 / zScale);
-    const maxY = Math.max(0, (rect.height * (zScale - 1)) / 2 / zScale);
+    const maxX = Math.max(0, (img.offsetWidth * (zScale - 1)) / 2 / zScale);
+    const maxY = Math.max(0, (img.offsetHeight * (zScale - 1)) / 2 / zScale);
     zTx = Math.max(-maxX, Math.min(maxX, zTx));
     zTy = Math.max(-maxY, Math.min(maxY, zTy));
   };
@@ -5793,12 +5794,13 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
       } else {
         el.style.transform = "";
         el.style.cursor = "zoom-in";
-        el.style.touchAction = "pinch-zoom";
+        el.style.touchAction = "pan-y";
       }
     });
     if (zoomResetBtn) zoomResetBtn.textContent = Math.round(zScale * 100) + "%";
   };
   const resetZoom = () => { zScale = 1; zTx = 0; zTy = 0; applyZoom(); };
+  window.__hdResetZoom = resetZoom;
   const setZoom = (next) => {
     zScale = Math.max(1, Math.min(4, next));
     if (zScale <= 1) { zTx = 0; zTy = 0; }
@@ -5815,6 +5817,11 @@ function openHdLightbox(imgSrc, titleText, itemId, dynamic, realSrc) {
       e.stopPropagation();
       setZoom(zScale > 1.2 ? 1 : 2);
     });
+    img.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom(zScale * Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
     img.addEventListener("touchstart", (e) => {
       if (e.touches.length === 2) {
         e.stopPropagation();
