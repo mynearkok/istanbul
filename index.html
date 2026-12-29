@@ -5575,32 +5575,52 @@ function renderSavedHdMaps() {
       if (!window.confirm("'" + target.title + "'\n이 저장 지도와 경로를 함께 초기화할까?")) return;
       const next = allMaps.filter(x => x.id !== target.id);
       saveSavedHdMaps(next);
-      // Reset that city's route & day assignments too
-      const allMapCities = Object.assign({}, BUILTIN_CITIES, userCities);
-      let targetId = (target.cityId && allMapCities[target.cityId]) ? target.cityId : null;
-      if (!targetId) {
-        const wantName = String(savedMapRegionName(target) || target.cityLabel || "").replace(/\s+/g, "").toLowerCase();
-        if (wantName) {
-          targetId = Object.keys(allMapCities).find(k => {
-            const c = allMapCities[k];
-            const lbl = String((c && c.label) || k).replace(/\s+/g, "").toLowerCase();
-            return lbl === wantName || lbl.includes(wantName) || wantName.includes(lbl);
-          }) || null;
+      // Reset ALL matching city routes & day assignments (handles both preset and user-created duplicate cityIds)
+      const allMapCities = getAllCities();
+      const wantName = String(savedMapRegionName(target) || target.cityLabel || "").replace(/\s+/g, "").toLowerCase();
+      const matchedIds = new Set();
+      if (target.cityId) matchedIds.add(target.cityId);
+      if (wantName) {
+        Object.keys(allMapCities).forEach(k => {
+          const c = allMapCities[k];
+          const lbl = String((c && c.label) || k).replace(/\s+/g, "").toLowerCase();
+          if (lbl === wantName || (lbl && (lbl.includes(wantName) || wantName.includes(lbl)))) {
+            matchedIds.add(k);
+          }
+        });
+      }
+      // Also clear the currently active city if its normalized label matches
+      if (currentCityId && allMapCities[currentCityId]) {
+        const curLbl = String((allMapCities[currentCityId].label) || currentCityId).replace(/\s+/g, "").toLowerCase();
+        if (currentCityId === target.cityId || (wantName && curLbl && (curLbl.includes(wantName) || wantName.includes(curLbl)))) {
+          matchedIds.add(currentCityId);
         }
       }
-      if (targetId) {
-        saveRoute(targetId, []);
-        saveDayMap(targetId, {});
-        if (currentCityId === targetId) {
+      matchedIds.forEach(cid => {
+        saveRoute(cid, []);
+        saveDayMap(cid, {});
+        try { localStorage.removeItem(userDescKey(cid)); } catch (err) {}
+        if (currentCityId === cid) {
           routeIds = [];
           activeDayFilter = 1;
           selectedId = null;
           focusSingleId = null;
         }
+      });
+      // Fallback: if nothing else matched, still clear active routeIds when only 1 city is open
+      if (matchedIds.size === 0 && currentCityId) {
+        saveRoute(currentCityId, []);
+        saveDayMap(currentCityId, {});
+        routeIds = [];
+        activeDayFilter = 1;
+        selectedId = null;
+        focusSingleId = null;
       }
       wrap.dataset.sig = "";
       renderSavedHdMaps();
-      renderAll();
+      if (typeof renderCityBar === "function") renderCityBar();
+      if (typeof renderMapQuickRouteBar === "function") renderMapQuickRouteBar();
+      renderAll(true);
     });
   });
 }
