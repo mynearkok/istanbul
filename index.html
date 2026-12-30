@@ -3019,9 +3019,31 @@ function fmtMins(sec) {
   if (m >= 90) return Math.floor(m / 60) + "시간 " + (m % 60 ? (m % 60) + "분" : "");
   return m + "분";
 }
+function realisticLegSec(style, leg) {
+  if (!leg) return 0;
+  const dist = Number(leg.distance) || 0;
+  const raw = Number(leg.duration) || 0;
+  const key = (style && style.key) || "walk";
+  if (key === "walk") {
+    return dist > 0 ? Math.max(60, dist / 1.25) : Math.max(raw * 3.5, 60);
+  }
+  if (key === "bus") {
+    // OSRM returns car driving seconds; account for city bus speed (~18 km/h) + stops/wait.
+    return dist > 0 ? Math.max(raw * 2.2, dist / 5.0 + 180) : Math.max(raw * 2.2, 240);
+  }
+  return raw;
+}
+function realisticTotalSec(style, road) {
+  if (!road) return 0;
+  if (Array.isArray(road.legs) && road.legs.length) {
+    return road.legs.reduce((sum, leg) => sum + realisticLegSec(style, leg), 0);
+  }
+  return realisticLegSec(style, { distance: road.distance, duration: road.duration });
+}
 function segLabelText(style, leg) {
-  if (!leg || !(leg.duration > 0)) return "";
-  return style.label + " " + fmtMins(leg.duration);
+  const sec = realisticLegSec(style, leg);
+  if (!(sec > 0)) return "";
+  return style.label + " " + fmtMins(sec);
 }
 // Split a polyline into per-leg midpoint points using leg distance fractions.
 function legMidpoints(points, legs, distFn) {
@@ -5471,7 +5493,8 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
   try {
     const badgeParts = ["총 " + places.length + "곳"];
     if (road && road.distance) badgeParts.push("약 " + (road.distance / 1000).toFixed(1) + "km");
-    if (road && road.duration) badgeParts.push("이동 약 " + fmtMins(road.duration));
+    const totalSec = realisticTotalSec(style, road);
+    if (totalSec > 0) badgeParts.push("이동 약 " + fmtMins(totalSec));
     const badge = badgeParts.join(" · ");
     ctx.save();
     ctx.font = '900 22px "Pretendard", sans-serif';
@@ -5485,6 +5508,26 @@ function drawInstantHanddrawnMap(city, places, brief, dayNum, bgImg, opts) {
     ctx.restore();
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   } catch (e) {}
+
+  // Honest guide badge on decorative watercolor picture map
+  if (!isRealFinished) {
+    try {
+      const note = "※ 분위기 일러스트 · 정확한 길은 실제지도 기준";
+      ctx.save();
+      ctx.font = '800 18px "Pretendard", sans-serif';
+      const nw = ctx.measureText(note).width + 28;
+      const nx = MAP.x + MAP.w - nw - 12, ny = MAP.y + MAP.h - 44;
+      rr(nx, ny, nw, 34, 17);
+      ctx.fillStyle = "rgba(42,30,22,0.78)";
+      ctx.fill();
+      ctx.fillStyle = "#fffdf9";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(note, nx + nw / 2, ny + 18);
+      ctx.restore();
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    } catch (e) {}
+  }
 
   // === Bottom info boxes (existing data only) ===
   const byCat = cats => places.filter(p => cats.includes(p.cat)).map(p => p.name);
