@@ -3380,6 +3380,7 @@ function renderIllustMap() {
     const rIdx = routeIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     if (isNearbyPlace(p) && !inRoute) return; // drawn as small nearby pin above
+    if ((p.isCustom || p.cat === "custom") && !inRoute) return; // removed from route -> hide custom cat pin too
     const q = illustXY(p);
     if (!q) return;
     const hideByFocus = focusSingleId && p.id !== focusSingleId;
@@ -3528,6 +3529,7 @@ function renderOsmMap(skipFit) {
     const rIdx = dayIds.indexOf(p.id);
     const inRoute = rIdx >= 0;
     if (isNearbyPlace(p) && !inRoute) return; // drawn as small nearby pin above
+    if ((p.isCustom || p.cat === "custom") && !routeIds.includes(p.id)) return; // removed from route -> hide custom cat pin too
     if (!matchesFilter(p) && !inRoute) return;
     const isSel = selectedId === p.id;
     const size = pinSizeForZoom(curZoom, inRoute, isSel);
@@ -3701,9 +3703,23 @@ function renderRouteTray() {
     });
     tray.querySelectorAll("[data-del]").forEach(btn => {
       btn.addEventListener("click", () => {
-        routeIds.splice(Number(btn.dataset.del), 1);
+        const delIdx = Number(btn.dataset.del);
+        const delId = routeIds[delIdx];
+        routeIds.splice(delIdx, 1);
+        if (delId) {
+          const dmDel = loadDayMap(city.id);
+          if (dmDel && Object.prototype.hasOwnProperty.call(dmDel, delId)) {
+            delete dmDel[delId];
+            saveDayMap(city.id, dmDel);
+          }
+          if (customPlaces.some(c => c.id === delId)) {
+            customPlaces = customPlaces.filter(c => c.id !== delId);
+            saveCustomPlaces(city.id, customPlaces);
+          }
+          if (selectedId === delId) pinCalloutVisible = false;
+        }
         saveRoute(city.id, routeIds);
-        renderAll();
+        renderAll(true);
       });
     });
   }
@@ -4052,12 +4068,19 @@ function renderDetail() {
   const delBtn = document.getElementById("deleteCustomBtn");
   if (delBtn) {
     delBtn.addEventListener("click", () => {
+      const cid = getCity().id;
       customPlaces = customPlaces.filter(c => c.id !== p.id);
       routeIds = routeIds.filter(id => id !== p.id);
+      const dmDel = loadDayMap(cid);
+      if (dmDel && Object.prototype.hasOwnProperty.call(dmDel, p.id)) {
+        delete dmDel[p.id];
+        saveDayMap(cid, dmDel);
+      }
       selectedId = routeIds[0] || (allPlaces()[0] ? allPlaces()[0].id : null);
-      saveCustomPlaces(getCity().id, customPlaces);
-      saveRoute(getCity().id, routeIds);
-      renderAll();
+      pinCalloutVisible = false;
+      saveCustomPlaces(cid, customPlaces);
+      saveRoute(cid, routeIds);
+      renderAll(true);
     });
   }
 }
@@ -4066,12 +4089,16 @@ function toggleRoute(id) {
   const city = getCity();
   const idx = routeIds.indexOf(id);
   const dm = loadDayMap(city.id);
+  let removedFromRoute = false;
   if (activeDayFilter >= 1) {
     if (idx >= 0 && isPlaceInDay(city.id, id, dm, activeDayFilter)) {
       // Remove only from the active day; remove from routeIds if no days remain.
       const noneLeft = removePlaceDay(dm, city.id, id, activeDayFilter);
       saveDayMap(city.id, dm);
-      if (noneLeft) routeIds.splice(idx, 1);
+      if (noneLeft) {
+        routeIds.splice(idx, 1);
+        removedFromRoute = true;
+      }
     } else {
       if (idx < 0) routeIds.push(id);
       addPlaceDay(dm, city.id, id, activeDayFilter);
@@ -4082,10 +4109,19 @@ function toggleRoute(id) {
       routeIds.splice(idx, 1);
       delete dm[id];
       saveDayMap(city.id, dm);
+      removedFromRoute = true;
     } else {
       routeIds.push(id);
       addPlaceDay(dm, city.id, id, 1);
       saveDayMap(city.id, dm);
+    }
+  }
+  if (removedFromRoute && customPlaces.some(c => c.id === id)) {
+    customPlaces = customPlaces.filter(c => c.id !== id);
+    saveCustomPlaces(city.id, customPlaces);
+    if (selectedId === id) {
+      pinCalloutVisible = false;
+      selectedId = routeIds[0] || (allPlaces()[0] ? allPlaces()[0].id : null);
     }
   }
   courseFitSuppressedRouteKey = routeIds.join(",");
